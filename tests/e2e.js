@@ -40,7 +40,16 @@ async function fps(p, ms) { await sleep(ms); return p.evaluate(() => ({ fps: __g
     check('continue hidden on first run', !(await p.isVisible('#b-continue')));
     check('in-app browser tip hidden in a normal browser', !(await p.isVisible('#browser-tip')));
     await sleep(800); await shot(p, 'desktop-title');
+    const NAME = "Zoran's Doom shooter", LABEL = "based on Val's idea with Grok agent";
+    check('page <title> is the new name', (await p.title()) === NAME);
+    check('meta description and og:title use the new name', (await p.getAttribute('meta[name=description]', 'content')).startsWith(NAME) && (await p.getAttribute('meta[property="og:title"]', 'content')) === NAME);
+    check('title screen shows the name (exact casing) and the label', (await p.innerText('#s-title .logo')).replace(/\s+/g, ' ').trim() === NAME && (await p.textContent('#title-based')).trim() === LABEL && await p.isVisible('#title-based'));
+    check('old name is gone from user-facing text', !(await p.evaluate(() => document.body.innerText + document.title)).match(/Brimstone Outpost/i));
+    await p.click('#b-help'); check('How to play screen: heading names the game, label shown', (await p.textContent('#help-title')).trim() === 'How to play ' + NAME && (await p.textContent('#s-help')).includes(LABEL) && await p.isVisible('#s-help'));
+    const helpTxt = await p.textContent('#s-help'); check('How to play explains goal, desktop and phone controls', /keycards/.test(helpTxt) && /W A S D/.test(helpTxt) && /joystick/.test(helpTxt));
+    await shot(p, 'desktop-howtoplay'); await p.click('#s-help [data-back]');
     await p.click('#b-about'); const about = await p.textContent('#s-about');
+    check('About heading names the game and shows the label', (await p.textContent('#s-about h2')).trim() === 'About ' + NAME && about.includes(LABEL));
     check('About shows version V1.0', about.includes('Version') && (await p.textContent('#ver')) === APP.VERSION);
     check('About has the tip line and credit, no other email', about.includes('Interac e-Transfer to aschiuta@gmail.com') && about.includes('Made by Val, VA3FOD') && (about.match(/@/g) || []).length === 1);
     await shot(p, 'desktop-about'); await p.click('#s-about [data-back]');
@@ -64,7 +73,7 @@ async function fps(p, ms) { await sleep(ms); return p.evaluate(() => ({ fps: __g
     await p.evaluate(() => { const W = __game.world(); W.player.x = 6.4; W.player.y = 3.5; W.player.a = 0; });
     await p.keyboard.press('KeyE'); await sleep(700); check('E opens the door in front', (await info(p)).doors[0] > 0.9);
     await p.keyboard.down('KeyW'); await sleep(450); await p.keyboard.up('KeyW'); check('walk through the open door', (await info(p)).x > 7.5);
-    await p.keyboard.press('Escape'); check('Esc pauses', (await p.evaluate(() => __game.state)) === 'paused' && await p.isVisible('#s-pause')); await shot(p, 'desktop-pause');
+    await p.keyboard.press('Escape'); check('pause help heading names the game', (await p.textContent('#s-pause .help-h')).trim() === "How to play Zoran's Doom shooter"); check('Esc pauses', (await p.evaluate(() => __game.state)) === 'paused' && await p.isVisible('#s-pause')); await shot(p, 'desktop-pause');
     await p.click('#b-resume'); check('Resume returns to play', (await p.evaluate(() => __game.state)) === 'play');
     // visibility auto-pause
     await p.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
@@ -85,7 +94,7 @@ async function fps(p, ms) { await sleep(ms); return p.evaluate(() => ({ fps: __g
       if (lvl > 0) { await sleep(1800); await shot(p, `desktop-level${lvl + 1}`); }
       const r = await p.evaluate(() => __game.fastForward(300)); if (!r || !r.done) { ok = false; console.log('level', lvl, r); break; }
       if (lvl < 4) { await p.waitForSelector('#s-done:not(.hidden)'); if (lvl === 0) await shot(p, 'desktop-stats'); const st = await p.textContent('#done-stats'); check(`level ${lvl + 1} stats screen shows kills/items/secrets/time`, /Kills/.test(st) && /Items/.test(st) && /Secrets/.test(st) && /Time/.test(st)); await p.click('#b-next'); await p.waitForFunction(() => __game.state === 'play'); }
-      else { await p.waitForSelector('#s-victory:not(.hidden)'); await shot(p, 'desktop-victory'); }
+      else { await p.waitForSelector('#s-victory:not(.hidden)'); await shot(p, 'desktop-victory'); const vt = await p.textContent('#s-victory'); check("victory text names Zoran's Doom shooter and keeps the credit", vt.includes("You beat Zoran's Doom shooter") && vt.includes('Made by Val, VA3FOD')); }
     }
     check('autopilot played all 5 levels through the real UI to the victory screen', ok);
     const sv = await p.evaluate(() => __game.save()); check('progress saved: all levels unlocked, best times recorded', sv.unlocked === 4 && Object.keys(sv.best).length === 5 && sv.cur === null);
@@ -111,6 +120,8 @@ async function fps(p, ms) { await sleep(ms); return p.evaluate(() => ({ fps: __g
   { const { p, errors } = await newPage(browser, 'landscape');
     check('touch device detected', await p.evaluate(() => __game.touch()));
     await shot(p, 'phone-landscape-title');
+    check('phone landscape: title name and label visible, logo fits the screen', await p.isVisible('#title-based') && (await p.evaluate(() => { const r = document.querySelector('#s-title .logo').getBoundingClientRect(); return r.width <= innerWidth && r.left >= 0; })));
+    await p.tap('#b-help'); check('phone: How to play opens', (await p.textContent('#help-title')).includes("Zoran's Doom shooter")); await shot(p, 'phone-landscape-howtoplay'); await p.tap('#s-help [data-back]');
     await startViaMenu(p, 1, true);
     check('touch controls visible in play', await p.isVisible('#t-fire') && await p.isVisible('#t-use') && await p.isVisible('#t-wpn'));
     check('no rotate hint in landscape', !(await p.isVisible('#rotate-hint')));

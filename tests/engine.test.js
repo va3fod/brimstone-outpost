@@ -282,3 +282,16 @@ test('procedural textures: every texture exists with 32 shade levels and opaque 
   assert.equal(T.sky.data.length, T.sky.w * T.sky.h);
   assert.ok(T.shaded[0][0].every(c => (c & 0xffffff) === 0), 'level 0 is black');
 });
+
+test('version is V1.1 and the build stamps the new name, label and file name', () => {
+  assert.equal(BO.VERSION, 'V1.1');
+  const fs = require('fs'), path = require('path'); const app = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
+  assert.equal(app.NAME, "Zoran's Doom shooter"); assert.equal(app.LABEL, "based on Val's idea with Grok agent"); assert.equal(app.FILE, 'Zorans_Doom_Shooter_V1.1.html');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes("<title>Zoran's Doom shooter</title>"));
+  assert.ok(html.includes("How to play Zoran's Doom shooter")); assert.ok(html.includes("About Zoran's Doom shooter"));
+  assert.ok((html.match(/based on Val's idea with Grok agent/g) || []).length >= 3, 'label on title, help and About');
+  assert.ok(html.includes('Made by Val, VA3FOD') && html.includes('Interac e-Transfer to aschiuta@gmail.com'));
+  assert.ok(!/Brimstone Outpost/i.test(html), 'old name removed');
+  assert.equal(html.indexOf('{{'), -1, 'no unreplaced placeholders');
+});

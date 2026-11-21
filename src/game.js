@@ -1,4 +1,4 @@
-/* Brimstone Outpost — app shell: screens, input (keyboard/mouse/touch), HUD, automap, loop, save. */
+/* Zoran's Doom shooter — app shell: screens, input (keyboard/mouse/touch), HUD, automap, loop, save. */
 (function () {
 'use strict';
 const BO = window.BO, A = window.BOAudio;
@@ -53,7 +53,7 @@ window.addEventListener('resize', () => { layout(); });
 window.addEventListener('orientationchange', () => setTimeout(layout, 150));
 
 /* ---------------- screens ---------------- */
-const SCREENS = ['s-title', 's-diff', 's-levels', 's-pause', 's-options', 's-about', 's-done', 's-dead', 's-victory'];
+const SCREENS = ['s-title', 's-help', 's-diff', 's-levels', 's-pause', 's-options', 's-about', 's-done', 's-dead', 's-victory'];
 let optionsReturn = 'title';
 function show(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); const b = id && $(id).querySelector('.btn.hot:not(.hidden), .btn:not(.hidden)'); if (b && !G.touch) try { b.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
 function toTitle() {
@@ -234,6 +234,7 @@ $('b-levels').onclick = () => buildLevelList();
 $('b-options').onclick = () => { optionsReturn = 'title'; openOptions(); };
 $('b-options2').onclick = () => { optionsReturn = 'pause'; openOptions(); };
 $('b-about').onclick = () => show('s-about');
+$('b-help').onclick = () => show('s-help');
 $('b-resume').onclick = resumeGame;
 $('b-restart').onclick = () => { restartLevel(); };
 $('b-quit').onclick = () => toTitle();

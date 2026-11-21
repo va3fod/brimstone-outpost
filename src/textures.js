@@ -1,4 +1,4 @@
-/* Brimstone Outpost — procedural textures (pure pixel math, no image files). */
+/* Zoran's Doom shooter — procedural textures (pure pixel math, no image files). */
 (function (root) {
 'use strict';
 const BO = root.BO || (typeof require !== 'undefined' ? require('./engine.js') : null);

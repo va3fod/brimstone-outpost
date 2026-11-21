@@ -1,4 +1,4 @@
-/* Brimstone Outpost — handcrafted levels (original designs).
+/* Zoran's Doom shooter — handcrafted levels (original designs).
    Legend: walls # % & $ @ =   door D   locked R B Y   secret door ?   exit switch X   floor .
    P start | enemies z grunt, Z gunner, i fiend, d maw, K warlord
    items h stim, H medkit, u life orb, a vest, A plate, m clip, M ammo box, s shells, e shell box,

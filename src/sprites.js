@@ -1,4 +1,4 @@
-/* Brimstone Outpost — procedural sprites drawn with Canvas 2D at startup (no image files). */
+/* Zoran's Doom shooter — procedural sprites drawn with Canvas 2D at startup (no image files). */
 (function (root) {
 'use strict';
 function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }

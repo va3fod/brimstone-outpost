@@ -1,7 +1,7 @@
 {
-  "name": "brimstone-outpost",
+  "name": "zorans-doom-shooter",
   "version": "1.0.0",
-  "description": "Brimstone Outpost: original retro FPS for phone and desktop",
+  "description": "Zoran's Doom shooter: original retro FPS for phone and desktop",
   "directories": {
     "test": "tests"
   },

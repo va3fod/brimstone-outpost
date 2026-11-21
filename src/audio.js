@@ -1,4 +1,4 @@
-/* Brimstone Outpost — all sound effects synthesized with WebAudio (no audio files). */
+/* Zoran's Doom shooter — all sound effects synthesized with WebAudio (no audio files). */
 (function (root) {
 'use strict';
 const A = { ctx: null, master: null, muted: false, noise: null, last: {} };

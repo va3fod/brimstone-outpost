@@ -1,8 +1,8 @@
-/* Brimstone Outpost — game engine (pure logic, no DOM). Runs in the browser and in node for tests. */
+/* Zoran's Doom shooter — game engine (pure logic, no DOM). Runs in the browser and in node for tests. */
 (function (root) {
 'use strict';
 const LEVELS = root.BO_LEVELS || (typeof require !== 'undefined' ? require('./levels.js') : []);
-const VERSION = 'V1.0';
+const VERSION = 'V1.1';
 const SAVE_KEY = 'brimstoneOutpostV1';
 
 /* ---------------- constants ---------------- */

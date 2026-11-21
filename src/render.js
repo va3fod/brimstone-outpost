@@ -1,4 +1,4 @@
-/* Brimstone Outpost — software raycaster: textured walls, sliding doors, floor/ceiling casting, sky, lighting/fog, billboard sprites. */
+/* Zoran's Doom shooter — software raycaster: textured walls, sliding doors, floor/ceiling casting, sky, lighting/fog, billboard sprites. */
 (function (root) {
 'use strict';
 const BO = root.BO || (typeof require !== 'undefined' ? require('./engine.js') : null);

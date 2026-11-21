@@ -6,8 +6,9 @@
 <meta name="theme-color" content="#1a0804">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="description" content="Brimstone Outpost: an original retro first-person shooter for phone and desktop. All art and sound generated in code.">
-<title>Brimstone Outpost</title>
+<meta name="description" content="Zoran's Doom shooter: an original retro first-person shooter for phone and desktop. All art and sound generated in code.">
+<title>Zoran's Doom shooter</title>
+<meta property="og:title" content="Zoran's Doom shooter">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22%232a0804%22%2F%3E%3Cpath%20d%3D%22M32%206c6%2012%2018%2016%2014%2032-2%208-8%2014-14%2014s-12-6-14-14c-2-8%202-12%206-16%200%206%202%209%205%2010-2-10%201-18%203-26z%22%20fill%3D%22%23ff7a1a%22%2F%3E%3Cpath%20d%3D%22M32%2030c3%206%208%208%206%2014-1%204-3%206-6%206s-5-2-6-6c-1-5%203-8%206-14z%22%20fill%3D%22%23ffe36a%22%2F%3E%3C%2Fsvg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -36,6 +37,8 @@ html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,
 .panel{background:linear-gradient(180deg,rgba(40,14,8,.92),rgba(16,8,6,.94));border:2px solid #7a2a14;border-radius:14px;padding:18px 22px;max-width:520px;width:100%;box-shadow:0 0 40px rgba(255,60,0,.25);text-align:center;max-height:100%;overflow:auto}
 .title-panel{background:rgba(10,4,2,.55);border-color:rgba(160,50,20,.6)}
 .logo{margin:0;font:900 clamp(34px,8vw,64px)/.95 Impact,"Arial Black",sans-serif;letter-spacing:3px;display:flex;flex-direction:column;background:linear-gradient(180deg,#ffe36a 0%,#ff8a1a 45%,#c0200a 80%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(2px 3px 0 #2a0500) drop-shadow(0 0 14px rgba(255,80,0,.5))}
+.based{margin:6px 0 0;font-size:12.5px;font-style:italic;color:#d9b89a;opacity:.85;letter-spacing:.3px}
+.help-h{margin:12px 0 2px;font-size:14px;color:#ffb27a;text-align:left}
 .tag{color:#f2c9a8;margin:10px 0 14px;font-size:15px}
 h2{margin:0 0 12px;font:900 28px Impact,"Arial Black",sans-serif;letter-spacing:1px;color:#ff7a2a;text-shadow:2px 2px 0 #300}
 .menu{display:flex;flex-direction:column;gap:9px;margin:10px 0}
@@ -82,12 +85,14 @@ h2{margin:0 0 12px;font:900 28px Impact,"Arial Black",sans-serif;letter-spacing:
 
   <div class="screen" id="s-title">
     <div class="panel title-panel">
-      <h1 class="logo"><span>BRIMSTONE</span><span>OUTPOST</span></h1>
+      <h1 class="logo"><span>Zoran's</span><span>Doom shooter</span></h1>
+      <p class="based" id="title-based">based on Val's idea with Grok agent</p>
       <p class="tag">A fast retro first-person shooter. Five levels, four weapons, no mercy.</p>
       <div class="menu">
         <button type="button" id="b-continue" class="btn hot hidden">Continue</button>
         <button type="button" id="b-new" class="btn">New Game</button>
         <button type="button" id="b-levels" class="btn">Select Level</button>
+        <button type="button" id="b-help" class="btn">How to play</button>
         <button type="button" id="b-options" class="btn">Options</button>
         <button type="button" id="b-about" class="btn">About</button>
       </div>
@@ -122,6 +127,7 @@ h2{margin:0 0 12px;font:900 28px Impact,"Arial Black",sans-serif;letter-spacing:
         <button type="button" id="b-options2" class="btn">Options</button>
         <button type="button" id="b-quit" class="btn gray">Quit to title</button>
       </div>
+      <h3 class="help-h">How to play Zoran's Doom shooter</h3>
       <div class="controls" id="controls-help"></div>
     </div>
   </div>
@@ -137,10 +143,24 @@ h2{margin:0 0 12px;font:900 28px Impact,"Arial Black",sans-serif;letter-spacing:
     </div>
   </div>
 
+  <div class="screen hidden" id="s-help">
+    <div class="panel about">
+      <h2 id="help-title">How to play Zoran's Doom shooter</h2>
+      <p class="based">based on Val's idea with Grok agent</p>
+      <p><b>Goal:</b> find the keycards (red, blue, yellow) that open matching locked doors, fight your way through, and press the <b>EXIT</b> switch to finish each of the 5 levels. On the last level the exit stays sealed until the Warlord is defeated.</p>
+      <p><b>Desktop:</b> W A S D to move (Shift walks) · mouse to turn (click the game to capture it) or ← → · left click or Ctrl to fire · E, Space or right-click to open doors and press switches · 1–5, mouse wheel or Q to change weapon · Tab for the map · Esc or P to pause · M to mute.</p>
+      <p><b>Phone:</b> play sideways. Left thumb moves (virtual joystick) · drag on the right side to turn · FIRE shoots (slide your thumb on it to aim) · USE opens doors and switches · WPN changes weapon · MAP shows the map · II pauses.</p>
+      <p><b>Tips:</b> pick up health, armor and ammo as you go · fuel drums explode, so shoot them near monsters · look for walls that open when you press USE: they hide secrets · the end-of-level screen shows your kills, items, secrets and time.</p>
+      <footer class="credit">Made by Val, VA3FOD</footer>
+      <button type="button" class="btn gray" data-back="title">Back</button>
+    </div>
+  </div>
+
   <div class="screen hidden" id="s-about">
     <div class="panel about">
-      <h2>About Brimstone Outpost</h2>
-      <p>An original retro first-person shooter in the spirit of the 1990s classics: fast movement, keycards, secrets and a lot of demons. Every texture, sprite and sound is generated by code, right in your browser. It works offline once loaded.</p>
+      <h2>About Zoran's Doom shooter</h2>
+      <p class="based" id="about-based">based on Val's idea with Grok agent</p>
+      <p>Zoran's Doom shooter is an original retro first-person shooter in the spirit of the 1990s classics: fast movement, keycards, secrets and a lot of demons. Every texture, sprite and sound is generated by code, right in your browser. It works offline once loaded.</p>
       <p class="small">Desktop: WASD + mouse (click to capture), click to fire, E or Space to open doors, 1–5 weapons, Tab map, Esc pause, M mute.<br>Phone: left thumb moves, drag on the right to turn, FIRE / USE / WPN buttons.</p>
       <p class="ver">Version <span id="ver"></span></p>
       <div class="tipline">Enjoying it? Tips are welcome but never expected: Interac e-Transfer to aschiuta@gmail.com</div>
@@ -174,7 +194,7 @@ h2{margin:0 0 12px;font:900 28px Impact,"Arial Black",sans-serif;letter-spacing:
   <div class="screen hidden" id="s-victory">
     <div class="panel">
       <h2>Victory!</h2>
-      <p>The Warlord is dust and the outpost is quiet again. You beat Brimstone Outpost on <b id="vic-diff"></b>.</p>
+      <p>The Warlord is dust and the outpost is quiet again. You beat Zoran's Doom shooter on <b id="vic-diff"></b>.</p>
       <table class="stats" id="vic-stats"></table>
       <button type="button" class="btn hot" id="b-vic-title">Back to title</button>
       <footer class="credit">Made by Val, VA3FOD</footer>
@@ -216,7 +236,7 @@ h2{margin:0 0 12px;font:900 28px Impact,"Arial Black",sans-serif;letter-spacing:
 
 <script>
 /* ---- levels.js ---- */
-/* Brimstone Outpost — handcrafted levels (original designs).
+/* Zoran's Doom shooter — handcrafted levels (original designs).
    Legend: walls # % & $ @ =   door D   locked R B Y   secret door ?   exit switch X   floor .
    P start | enemies z grunt, Z gunner, i fiend, d maw, K warlord
    items h stim, H medkit, u life orb, a vest, A plate, m clip, M ammo box, s shells, e shell box,
@@ -393,11 +413,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LEVELS;
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* ---- engine.js ---- */
-/* Brimstone Outpost — game engine (pure logic, no DOM). Runs in the browser and in node for tests. */
+/* Zoran's Doom shooter — game engine (pure logic, no DOM). Runs in the browser and in node for tests. */
 (function (root) {
 'use strict';
 const LEVELS = root.BO_LEVELS || (typeof require !== 'undefined' ? require('./levels.js') : []);
-const VERSION = 'V1.0';
+const VERSION = 'V1.1';
 const SAVE_KEY = 'brimstoneOutpostV1';
 
 /* ---------------- constants ---------------- */
@@ -1210,7 +1230,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BO;
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* ---- textures.js ---- */
-/* Brimstone Outpost — procedural textures (pure pixel math, no image files). */
+/* Zoran's Doom shooter — procedural textures (pure pixel math, no image files). */
 (function (root) {
 'use strict';
 const BO = root.BO || (typeof require !== 'undefined' ? require('./engine.js') : null);
@@ -1371,7 +1391,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BOTex;
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* ---- sprites.js ---- */
-/* Brimstone Outpost — procedural sprites drawn with Canvas 2D at startup (no image files). */
+/* Zoran's Doom shooter — procedural sprites drawn with Canvas 2D at startup (no image files). */
 (function (root) {
 'use strict';
 function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -1627,7 +1647,7 @@ root.BOSprites = { buildSprites, weaponSprites, drawFace };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* ---- render.js ---- */
-/* Brimstone Outpost — software raycaster: textured walls, sliding doors, floor/ceiling casting, sky, lighting/fog, billboard sprites. */
+/* Zoran's Doom shooter — software raycaster: textured walls, sliding doors, floor/ceiling casting, sky, lighting/fog, billboard sprites. */
 (function (root) {
 'use strict';
 const BO = root.BO || (typeof require !== 'undefined' ? require('./engine.js') : null);
@@ -1771,7 +1791,7 @@ root.BORender = { Renderer };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* ---- audio.js ---- */
-/* Brimstone Outpost — all sound effects synthesized with WebAudio (no audio files). */
+/* Zoran's Doom shooter — all sound effects synthesized with WebAudio (no audio files). */
 (function (root) {
 'use strict';
 const A = { ctx: null, master: null, muted: false, noise: null, last: {} };
@@ -1852,7 +1872,7 @@ root.BOAudio = A;
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* ---- game.js ---- */
-/* Brimstone Outpost — app shell: screens, input (keyboard/mouse/touch), HUD, automap, loop, save. */
+/* Zoran's Doom shooter — app shell: screens, input (keyboard/mouse/touch), HUD, automap, loop, save. */
 (function () {
 'use strict';
 const BO = window.BO, A = window.BOAudio;
@@ -1907,7 +1927,7 @@ window.addEventListener('resize', () => { layout(); });
 window.addEventListener('orientationchange', () => setTimeout(layout, 150));
 
 /* ---------------- screens ---------------- */
-const SCREENS = ['s-title', 's-diff', 's-levels', 's-pause', 's-options', 's-about', 's-done', 's-dead', 's-victory'];
+const SCREENS = ['s-title', 's-help', 's-diff', 's-levels', 's-pause', 's-options', 's-about', 's-done', 's-dead', 's-victory'];
 let optionsReturn = 'title';
 function show(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); const b = id && $(id).querySelector('.btn.hot:not(.hidden), .btn:not(.hidden)'); if (b && !G.touch) try { b.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
 function toTitle() {
@@ -2088,6 +2108,7 @@ $('b-levels').onclick = () => buildLevelList();
 $('b-options').onclick = () => { optionsReturn = 'title'; openOptions(); };
 $('b-options2').onclick = () => { optionsReturn = 'pause'; openOptions(); };
 $('b-about').onclick = () => show('s-about');
+$('b-help').onclick = () => show('s-help');
 $('b-resume').onclick = resumeGame;
 $('b-restart').onclick = () => { restartLevel(); };
 $('b-quit').onclick = () => toTitle();
