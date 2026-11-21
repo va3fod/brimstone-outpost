@@ -7,6 +7,8 @@ Everything — wall textures, monsters, weapons, the sky and every sound effect 
 
 **▶ Play:** https://va3fod.github.io/brimstone-outpost/
 
+More apps by Val: [Val apps hub](https://va3fod.github.io/)
+
 ![Zoran's Doom shooter title](screenshots/desktop-title.png)
 ![How to play](screenshots/desktop-howtoplay.png)
 ![The Foundry](screenshots/desktop-level3.png)
