@@ -42,6 +42,30 @@ Find the keycards that open matching locked doors, fight through, and press the 
 
 Play your phone sideways for the best view.
 
+## Zoran Shooter Modern
+
+A separate game, made with Gemini: **Zoran's Shooter: Modern Edition**. It is a WebGL 3D remake of the same five-level keycard-and-combat campaign, with hardware-accelerated graphics, dynamic lighting, 3D enemies, and quality settings (Ultra, High, Performance).
+
+This does not replace Zoran's Doom shooter above. The original game stays at the link at the top of this page.
+
+**▶ Play:** https://va3fod.github.io/brimstone-outpost/zoran_shooter_modern.html
+
+You can also download `zoran_shooter_modern.html` and open it in a desktop or phone browser. The file loads Three.js from a CDN, so a network connection is needed.
+
+Five sectors: Outpost Gate, Coolant Works, The Foundry, Ashen Halls, and Brimstone Core (The Warlord). Weapons: Pulse Blade, Pulse Sidearm, Scattergun, Rotary Cannon, and Rocket Launcher. Red, blue and yellow keycards. Touch controls on phone; keyboard and mouse on desktop.
+
+### Controls
+| | Desktop | Phone |
+|---|---|---|
+| Move | W A S D (Shift = sprint) | Left thumb joystick |
+| Look / Aim | Mouse (click the 3D view to lock the cursor) or arrow keys | Drag on the right side |
+| Fire | Click or Space | FIRE |
+| Open doors / exit | E or F | USE |
+| Switch weapon | 1–5 or mouse wheel | WPN |
+| Minimap | M | MAP |
+| Pause | P or Esc | Pause |
+
+
 ## Development
 - `src/` — `levels.js` (maps), `engine.js` (game logic, no DOM), `textures.js`, `sprites.js`, `render.js` (raycaster), `audio.js` (WebAudio), `game.js` (UI, input, HUD).
 - `node build.js` builds `index.html` (always the latest) plus a versioned copy.
