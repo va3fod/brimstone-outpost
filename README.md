@@ -10,15 +10,15 @@ Use that https link (not a file opened from disk) if you want phone motion contr
 
 The previous path [zoran_shooter_modern.html](https://va3fod.github.io/brimstone-outpost/zoran_shooter_modern.html) still works; it is a small redirect to the same game. `index.html` is the only copy of the game.
 
-This V2.2 release is the current game on this site. It replaces the earlier Grok-built V1.1 game. Older versions remain in git history and in the [v2.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.1), [v1.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.1), and [v1.0](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.0) releases.
+This V2.3 release is the current game on this site. It replaces the earlier Grok-built V1.1 game. Older versions remain in git history and in the [v2.2](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.2), [v2.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.1), [v1.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.1), and [v1.0](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.0) releases.
 
 ## What's inside
 - Five sectors: **Outpost Gate, Coolant Works, The Foundry, Ashen Halls, Brimstone Core** (The Warlord).
 - Weapons: Pulse Blade, Pulse Sidearm, Scattergun, Rotary Cannon, Rocket Launcher.
 - Red, blue and yellow keycards; medkits, armor, ammo crates, and explosive canisters.
 - Graphics quality: Ultra (full lighting + fog), High (balanced 60 FPS), or Performance.
-- Phone motion (IMU) with cruise and inertia: push to accelerate and hold a cruise speed (a firmer or second push speeds you up further), pull to brake or reverse, and twist your wrist to turn. Tap **STOP** to halt immediately. The IMU bar shows speed (SPD) and turn rate (TRN). Haptic pulses confirm motion changes.
-- Virtual stick + drag look is available as a fallback under Graphics & Motion, where you can also tune turn sensitivity and the push/pull threshold.
+- Phone motion (IMU) with cruise and inertia: push to accelerate and hold a cruise speed (a firmer or second push speeds you up further), pull to brake or reverse, and twist your wrist to turn. Tap **STOP** to halt immediately (this also restarts gyro calibration). The IMU bar shows speed (SPD) and turn rate (TRN). Haptic pulses confirm motion changes.
+- Virtual stick + drag look is available as a fallback under Graphics & Motion, where you can also tune turn sensitivity, the push/pull threshold, and **Earth-Gravity Horizon Lock** (on by default). Horizon lock keeps the 3D horizon level with the real ground in portrait or landscape, and the gyro applies an automatic zero-bias calibration so turning stays stable.
 - In-game **How to Play & Motion** guide (HELP).
 
 ## How to play

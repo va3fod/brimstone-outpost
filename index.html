@@ -126,7 +126,7 @@ html, body {
 
 /* Prompts & Toasts */
 #interact-prompt {
-  position: fixed; left: 50%; bottom: 146px; transform: translateX(-50%);
+  position: fixed; left: 50%; bottom: 244px; transform: translateX(-50%);
   background: rgba(8, 16, 30, 0.88); border: 1px solid var(--accent);
   color: #e0f2fe; padding: 7px 14px; border-radius: 999px;
   font-size: 13px; font-weight: 700; letter-spacing: 0.3px;
@@ -255,7 +255,7 @@ html, body {
 
 /* Live IMU Motion Telemetry Pill */
 #imu-pill {
-  position: fixed; left: 50%; bottom: 116px; transform: translateX(-50%);
+  position: fixed; left: 50%; bottom: 204px; transform: translateX(-50%);
   background: rgba(8, 15, 28, 0.84); border: 1px solid rgba(34,197,94,0.5);
   border-radius: 999px; padding: 6px 12px; z-index: 16;
   display: flex; align-items: center; gap: 10px; pointer-events: auto;
@@ -520,6 +520,10 @@ html, body {
     <div class="opt-row">
       <span>Push / Pull Threshold (m/s&sup2;)</span>
       <input type="range" id="opt-imu-thresh" min="1.2" max="4.0" step="0.2" value="2.0">
+    </div>
+    <div class="opt-row">
+      <span>Earth-Gravity Horizon Lock</span>
+      <input type="checkbox" id="opt-horizon-lock" checked style="width:18px; height:18px;">
     </div>
     <div class="opt-row">
       <span>Mouse / Touch Look Sensitivity</span>
@@ -1332,6 +1336,7 @@ html, body {
       this.twistReleaseDeg = opts.twistReleaseDeg ?? 14;     // deg/s stop
       this.linearDrag = opts.linearDrag ?? 0.14;           // gentle natural coasting decay
       this.angularDrag = opts.angularDrag ?? 0.42;         // gentle rotational coasting decay
+      this.horizonLock = opts.horizonLock ?? true;         // align camera horizon to Earth gravity
       this.onHaptic = opts.onHaptic || (() => {});
       this.reset();
     }
@@ -1341,6 +1346,13 @@ html, body {
       this.velF = 0;
       this.targetYawRate = 0;
       this.yawRate = 0;
+      this.targetRoll = 0;
+      this.roll = 0;
+      this.gScreenX = 0;
+      this.gScreenY = 9.81;
+      this.gyroBiasDeg = 0;
+      this.biasSamples = 0;
+      this.biasAccum = 0;
       this.lpZ = 0;
       this.hasData = false;
       // Push/Pull peak-capture + rebound rejection
@@ -1362,6 +1374,9 @@ html, body {
       this.yawRate = 0;
       this.thrustDir = 0;
       this.twistDir = 0;
+      // Re-trigger quick gyro zero-bias calibration
+      this.biasSamples = 0;
+      this.biasAccum = 0;
     }
 
     feedSample(sample, nowMs) {
@@ -1380,9 +1395,37 @@ html, body {
         this._processLinearZ(az, nowMs);
       }
 
-      // 2. Extract gravity-aligned world yaw rate (deg/s) for portrait & landscape
-      const rr = sample.rotationRate;
+      // 2. Earth-Gravity Horizon Alignment (supports Portrait 0/180 and Landscape 90/270)
       const ag = sample.accelerationIncludingGravity;
+      if (ag && typeof ag.x === 'number' && typeof ag.y === 'number' && typeof ag.z === 'number') {
+        const rawAngle = (typeof sample.screenAngle === 'number')
+          ? sample.screenAngle
+          : ((typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.angle === 'number')
+              ? screen.orientation.angle
+              : (typeof window !== 'undefined' && typeof window.orientation === 'number' ? window.orientation : 0));
+        const ang = ((rawAngle % 360) + 360) % 360;
+        let sx = ag.x, sy = ag.y;
+        if (ang === 90) { sx = -ag.y; sy = ag.x; }
+        else if (ang === 270) { sx = ag.y; sy = -ag.x; }
+        else if (ang === 180) { sx = -ag.x; sy = -ag.y; }
+
+        // Smooth low-pass filter on screen-plane gravity vector
+        this.gScreenX = this.gScreenX * 0.84 + sx * 0.16;
+        this.gScreenY = this.gScreenY * 0.84 + sy * 0.16;
+        const planeMag = Math.hypot(this.gScreenX, this.gScreenY);
+        if (this.horizonLock && planeMag > 2.6) {
+          // Counter-rotate camera roll so 3D horizon stays locked to Earth gravity
+          const rawRoll = -Math.atan2(this.gScreenX, this.gScreenY);
+          // Smoothly attenuate near flat orientations and clamp to +-0.85 rad (~49 deg)
+          const blend = Math.min(1, (planeMag - 2.6) / 3.0);
+          this.targetRoll = Math.max(-0.85, Math.min(0.85, rawRoll * blend));
+        } else {
+          this.targetRoll = 0;
+        }
+      }
+
+      // 3. Extract gravity-aligned world yaw rate (deg/s) with automatic gyro zero-bias calibration
+      const rr = sample.rotationRate;
       if (rr && typeof rr.alpha === 'number' && typeof rr.beta === 'number' && typeof rr.gamma === 'number') {
         let yawDeg = 0;
         if (ag && typeof ag.x === 'number' && typeof ag.y === 'number' && typeof ag.z === 'number') {
@@ -1391,7 +1434,13 @@ html, body {
         } else {
           yawDeg = rr.gamma || rr.alpha || 0;
         }
-        this._processGyroYaw(yawDeg, nowMs);
+        // Quick static bias calibration over first 10 quiet samples
+        if (this.biasSamples < 10 && Math.abs(yawDeg) < 12) {
+          this.biasAccum += yawDeg;
+          this.biasSamples++;
+          this.gyroBiasDeg = this.biasAccum / this.biasSamples;
+        }
+        this._processGyroYaw(yawDeg - this.gyroBiasDeg, nowMs);
       }
     }
 
@@ -1502,7 +1551,10 @@ html, body {
       if (Math.abs(this.velF) < 0.01 && this.targetVelF === 0) this.velF = 0;
       if (Math.abs(this.yawRate) < 0.01 && this.targetYawRate === 0) this.yawRate = 0;
 
-      return { velF: this.velF, yawRate: this.yawRate };
+      const rollTarget = this.horizonLock ? this.targetRoll : 0;
+      const rollAlpha = 1 - Math.exp(-dt * 10.0);
+      this.roll += (rollTarget - this.roll) * rollAlpha;
+      return { velF: this.velF, yawRate: this.yawRate, roll: this.roll };
     }
   }
   /* --- IMU_CONTROLLER_END --- */
@@ -2324,6 +2376,7 @@ html, body {
     camera.rotation.order = 'YXZ';
     camera.rotation.y = p.yaw;
     camera.rotation.x = p.pitch;
+    camera.rotation.z = state.imuActive ? state.imu.roll : 0;
 
     // Weapon animation & firing
     if (p.fireCd > 0) p.fireCd = Math.max(0, p.fireCd - dt);
@@ -2697,6 +2750,7 @@ html, body {
   function startMission(levelIdx, preserve = false, activateImu = false) {
     hideAllScreens();
     loadLevel(levelIdx, preserve);
+    camera.rotation.set(0, state.player.yaw, 0, 'YXZ');
     state.mode = 'playing';
     document.getElementById('hud').classList.remove('hidden');
     document.getElementById('crosshair').classList.remove('hidden');
@@ -2851,6 +2905,7 @@ html, body {
     state.imuThresh = parseFloat(document.getElementById('opt-imu-thresh').value) || 2.0;
     state.imu.turnSensitivity = state.imuSens;
     state.imu.pushThreshold = state.imuThresh;
+    state.imu.horizonLock = document.getElementById('opt-horizon-lock').checked;
     state.sens = parseFloat(document.getElementById('opt-sens').value) || 1.0;
     state.fov = parseInt(document.getElementById('opt-fov').value, 10) || 78;
     SFX.setEnabled(document.getElementById('opt-sfx').checked);
