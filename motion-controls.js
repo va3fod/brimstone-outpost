@@ -11,6 +11,9 @@
  *      the measured "up" direction. Positive is a left turn, matching the game.
  *   3. Roll of the screen against gravity, so the rendered floor can stay level.
  *   4. Pitch of the screen normal against a neutral grip, so tilting aims.
+ *      Geometric pitch is positive when the top of the phone tilts away.
+ *      The aim sign is the opposite (V2.8): that tilt aims down. Invert
+ *      aim flips it again, relative to this default.
  *
  * Device frame (W3C, portrait natural orientation, independent of CSS rotation):
  *   +X right, +Y toward the top of the phone, +Z out of the screen.
@@ -34,15 +37,30 @@
   'use strict';
 
   const GRAVITY = 9.80665;
-  const VERSION = '2.7';
+  const VERSION = '2.8';
+  const SETTINGS_VERSION = 2;
+  const SETTINGS_KEY = 'zoran-shooter-settings';
+  /* What V2.7 stored, when it stored anything. Used only to recognize
+     "still on the old defaults" during migration. */
+  const V27_TUNING = {
+    maxSpeed: 1.25,
+    glideTime: 1.5,
+    speedPerMps: 1,
+    pitchSign: 1
+  };
 
   const DEFAULT_TUNING = {
     joltSensitivity: 1,
-    maxSpeed: 1.25,
-    glideTime: 1.5,
+    maxSpeed: 1.75,
+    glideTime: 2.5,
     turnGain: 3,
     aimGain: 1.2,
-    aimLimit: 0.55
+    aimLimit: 0.55,
+    /* Impulse scale. 1.4 is about 40% more speed from the same shove than V2.7. */
+    speedPerMps: 1.4,
+    /* -1: top of the phone tilted away aims down. +1 is the V2.7 direction. */
+    pitchSign: -1,
+    invertPitch: false
   };
 
   const BIAS_TAU = 2.8;
@@ -272,13 +290,14 @@
     return { phase: 'idle', dir: 0, vel: 0, peak: 0, time: 0, quiet: 0 };
   }
 
-  function joltParamsForSensitivity(sensitivity) {
+  function joltParamsForSensitivity(sensitivity, speedPerMps) {
     const s = clamp(finite(sensitivity) ? sensitivity : 1, 0.35, 2.5);
     const threshold = 4.2 / s;
+    const scale = finite(speedPerMps) ? speedPerMps : DEFAULT_TUNING.speedPerMps;
     return {
       threshold: threshold,
       quiet: threshold * 0.42,
-      speedPerMps: 1,
+      speedPerMps: scale,
       minSurge: 0.05,
       maxSurge: 0.45,
       minPeak: 0.05,
@@ -394,6 +413,86 @@
     };
   }
 
+  function sameSavedNumber(a, b) {
+    const n = typeof a === 'number' ? a : parseFloat(a);
+    return finite(n) && Math.abs(n - b) < 0.001;
+  }
+
+  /**
+   * Turn a settings object from localStorage into the V2.8 settings.
+   * Version 1 (V2.7) kept an absolute pitch sign of +1, which is the
+   * direction Val found backwards. That sign is flipped once. An invert
+   * flag stored relative to the old default is left as-is, so after the
+   * default itself flips the flag still means "opposite of the default".
+   * max speed 1.25, glide 1.5 s, and speed scale 1 are the V2.7 defaults
+   * and become the new defaults. Any other saved number is kept.
+   * A version 2 object is not flipped again.
+   */
+  function migrateSettings(saved) {
+    const fresh = {
+      settingsVersion: SETTINGS_VERSION,
+      joltSensitivity: DEFAULT_TUNING.joltSensitivity,
+      maxSpeed: DEFAULT_TUNING.maxSpeed,
+      glideTime: DEFAULT_TUNING.glideTime,
+      turnGain: DEFAULT_TUNING.turnGain,
+      aimGain: DEFAULT_TUNING.aimGain,
+      speedPerMps: DEFAULT_TUNING.speedPerMps,
+      invertPitch: false,
+      pitchSign: DEFAULT_TUNING.pitchSign
+    };
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return fresh;
+
+    const version = finite(saved.settingsVersion) ? saved.settingsVersion : (finite(parseFloat(saved.settingsVersion)) ? parseFloat(saved.settingsVersion) : 1);
+    const out = {
+      settingsVersion: SETTINGS_VERSION,
+      joltSensitivity: fresh.joltSensitivity,
+      maxSpeed: fresh.maxSpeed,
+      glideTime: fresh.glideTime,
+      turnGain: fresh.turnGain,
+      aimGain: fresh.aimGain,
+      speedPerMps: fresh.speedPerMps,
+      invertPitch: false,
+      pitchSign: fresh.pitchSign
+    };
+    const passthrough = ['quality', 'mobileMode', 'showSensorDebug', 'sfx', 'showTouch'];
+    const numbers = ['joltSensitivity', 'maxSpeed', 'glideTime', 'turnGain', 'aimGain', 'speedPerMps', 'sens', 'fov'];
+    for (let i = 0; i < numbers.length; i++) {
+      const key = numbers[i];
+      if (saved[key] === undefined || saved[key] === null || saved[key] === '') continue;
+      const n = typeof saved[key] === 'number' ? saved[key] : parseFloat(saved[key]);
+      if (finite(n)) out[key] = n;
+    }
+    for (let i = 0; i < passthrough.length; i++) {
+      const key = passthrough[i];
+      if (saved[key] !== undefined) out[key] = saved[key];
+    }
+
+    if (version >= SETTINGS_VERSION) {
+      out.invertPitch = !!saved.invertPitch;
+      out.pitchSign = out.invertPitch ? 1 : -1;
+      return out;
+    }
+
+    if (saved.pitchSign === 1 || saved.pitchSign === -1 || saved.pitchSign === '1' || saved.pitchSign === '-1') {
+      const flipped = -Number(saved.pitchSign);
+      out.pitchSign = flipped;
+      out.invertPitch = flipped === 1;
+    } else if (typeof saved.invertPitch === 'boolean') {
+      out.invertPitch = saved.invertPitch;
+      out.pitchSign = saved.invertPitch ? 1 : -1;
+    } else {
+      out.invertPitch = false;
+      out.pitchSign = -1;
+    }
+
+    if (sameSavedNumber(saved.maxSpeed, V27_TUNING.maxSpeed)) out.maxSpeed = DEFAULT_TUNING.maxSpeed;
+    if (sameSavedNumber(saved.glideTime, V27_TUNING.glideTime)) out.glideTime = DEFAULT_TUNING.glideTime;
+    if (saved.speedPerMps === undefined || saved.speedPerMps === null || sameSavedNumber(saved.speedPerMps, V27_TUNING.speedPerMps)) {
+      out.speedPerMps = DEFAULT_TUNING.speedPerMps;
+    }
+    return out;
+  }
+
   function createPhoneMotion(options) {
     const opts = options || {};
     let tuning = {
@@ -402,7 +501,10 @@
       glideTime: DEFAULT_TUNING.glideTime,
       turnGain: DEFAULT_TUNING.turnGain,
       aimGain: DEFAULT_TUNING.aimGain,
-      aimLimit: DEFAULT_TUNING.aimLimit
+      aimLimit: DEFAULT_TUNING.aimLimit,
+      speedPerMps: DEFAULT_TUNING.speedPerMps,
+      pitchSign: DEFAULT_TUNING.pitchSign,
+      invertPitch: DEFAULT_TUNING.invertPitch
     };
     applyTuning(opts);
 
@@ -436,11 +538,19 @@
     function applyTuning(partial) {
       if (!partial) return;
       if (finite(partial.joltSensitivity)) tuning.joltSensitivity = clamp(partial.joltSensitivity, 0.35, 2.5);
-      if (finite(partial.maxSpeed)) tuning.maxSpeed = clamp(partial.maxSpeed, 0.2, 2);
+      if (finite(partial.maxSpeed)) tuning.maxSpeed = clamp(partial.maxSpeed, 0.2, 2.4);
       if (finite(partial.glideTime)) tuning.glideTime = clamp(partial.glideTime, 0.2, 4);
       if (finite(partial.turnGain)) tuning.turnGain = clamp(partial.turnGain, 0.2, 12);
       if (finite(partial.aimGain)) tuning.aimGain = clamp(partial.aimGain, 0, 3);
       if (finite(partial.aimLimit)) tuning.aimLimit = clamp(partial.aimLimit, 0.1, 1.2);
+      if (finite(partial.speedPerMps)) tuning.speedPerMps = clamp(partial.speedPerMps, 0.2, 3);
+      if (typeof partial.invertPitch === 'boolean') {
+        tuning.invertPitch = partial.invertPitch;
+        tuning.pitchSign = partial.invertPitch ? 1 : -1;
+      } else if (partial.pitchSign === 1 || partial.pitchSign === -1) {
+        tuning.pitchSign = partial.pitchSign;
+        tuning.invertPitch = partial.pitchSign === 1;
+      }
     }
 
     function inertiaOpts() {
@@ -515,7 +625,7 @@
       const linear = specific ? sub(specific, up) : { x: 0, y: 0, z: 0 };
       const aNRaw = linear.z;
       filteredAN = lowPass(filteredAN, aNRaw, dt, AN_TAU);
-      const stepped = stepJolt(jolt, filteredAN, dt, joltParamsForSensitivity(tuning.joltSensitivity));
+      const stepped = stepJolt(jolt, filteredAN, dt, joltParamsForSensitivity(tuning.joltSensitivity, tuning.speedPerMps));
       jolt = stepped.state;
       if (stepped.impulse !== 0) {
         pendingImpulse += stepped.impulse;
@@ -534,7 +644,7 @@
       const absPitch = screenPitchFromUp(up);
       if (neutralPitch == null && stillFor >= 0.18) captureNeutral();
       if (neutralPitch == null) targetPitch = 0;
-      else targetPitch = clamp((absPitch - neutralPitch) * tuning.aimGain, -tuning.aimLimit, tuning.aimLimit);
+      else targetPitch = clamp((absPitch - neutralPitch) * tuning.aimGain * tuning.pitchSign, -tuning.aimLimit, tuning.aimLimit);
 
       debug = {
         aN: filteredAN,
@@ -634,7 +744,10 @@
           glideTime: tuning.glideTime,
           turnGain: tuning.turnGain,
           aimGain: tuning.aimGain,
-          aimLimit: tuning.aimLimit
+          aimLimit: tuning.aimLimit,
+          speedPerMps: tuning.speedPerMps,
+          pitchSign: tuning.pitchSign,
+          invertPitch: tuning.invertPitch
         };
       }
     };
@@ -642,9 +755,13 @@
 
   return {
     VERSION: VERSION,
+    SETTINGS_VERSION: SETTINGS_VERSION,
+    SETTINGS_KEY: SETTINGS_KEY,
+    V27_TUNING: V27_TUNING,
     GRAVITY: GRAVITY,
     DEFAULT_TUNING: DEFAULT_TUNING,
     CAMERA_ROLL_SIGN: CAMERA_ROLL_SIGN,
+    migrateSettings: migrateSettings,
     clamp: clamp,
     damp: damp,
     dampAngle: dampAngle,

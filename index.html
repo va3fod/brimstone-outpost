@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Zoran's Shooter: Modern Edition V2.7</title>
+<title>Zoran's Shooter: Modern Edition V2.8</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
 :root {
@@ -502,7 +502,7 @@ html, body {
   <div class="card">
     <div class="brand-kicker">WEBGL 3D PBR</div>
     <h1 class="title-logo">ZORAN'S SHOOTER</h1>
-    <div id="game-version" class="version-tag">V2.7</div>
+    <div id="game-version" class="version-tag">V2.8</div>
     <p class="subtitle">5-sector 3D first-person shooter. On a phone: push the phone away and stop to go forward, pull it in and stop to go backward, turn your body to turn, and tilt to aim.</p>
     <p id="https-warning" class="https-warning hidden">Phone motion needs a secure page (HTTPS). Open the GitHub Pages link in the browser. A file saved on the phone cannot use the motion sensors.</p>
 
@@ -549,12 +549,12 @@ html, body {
       <input type="range" id="opt-jolt" min="0.5" max="2.0" step="0.1" value="1">
     </div>
     <div class="opt-row">
-      <span id="lbl-max-speed">Max speed (1.25× walk)</span>
-      <input type="range" id="opt-max-speed" min="0.6" max="1.4" step="0.05" value="1.25">
+      <span id="lbl-max-speed">Max speed (1.75× walk)</span>
+      <input type="range" id="opt-max-speed" min="0.6" max="2.2" step="0.05" value="1.75">
     </div>
     <div class="opt-row">
-      <span id="lbl-glide">Glide time (1.5 s)</span>
-      <input type="range" id="opt-glide" min="0.4" max="2.5" step="0.1" value="1.5">
+      <span id="lbl-glide">Glide time (2.5 s)</span>
+      <input type="range" id="opt-glide" min="0.4" max="4" step="0.1" value="2.5">
     </div>
     <div class="opt-row">
       <span id="lbl-turn">Turn gain (3.0×)</span>
@@ -563,6 +563,10 @@ html, body {
     <div class="opt-row">
       <span id="lbl-aim">Aim gain (1.2)</span>
       <input type="range" id="opt-aim" min="0.6" max="2.2" step="0.1" value="1.2">
+    </div>
+    <div class="opt-row">
+      <span>Invert aim</span>
+      <input type="checkbox" id="opt-invert-pitch" style="width:18px; height:18px;">
     </div>
     <div class="opt-row">
       <span>Sensor debug overlay</span>
@@ -612,7 +616,7 @@ html, body {
         <li><strong>Forward:</strong> Give the phone a quick push away from your face, then stop. You take on speed and coast. Friction brings you to a stop on its own. A harder or faster push goes faster, and another push adds more speed.</li>
         <li><strong>Backward:</strong> Pull the phone toward your face, then stop. You go straight back without turning around. A pull while you are still moving forward slows you or reverses you. The braking stop at the end of a push is not a backward command.</li>
         <li><strong>Turn:</strong> Turn your whole body left or right. Your real rotation about the vertical, times the turn gain (default <strong>3×</strong>), becomes the view. When you stop turning, the view stops. It does not coast or drift.</li>
-        <li><strong>Aim:</strong> Tilt the top of the phone away from you to aim up, and toward you to aim down, relative to the grip captured at the start. Tap <strong>CAL</strong> if you change how you hold it.</li>
+        <li><strong>Aim:</strong> Tilt the top of the phone toward you to aim up, and away from you to aim down, relative to the grip captured at the start. Tap <strong>CAL</strong> if you change how you hold it. <strong>Invert aim</strong> flips that from this default.</li>
         <li><strong>Level floor:</strong> Roll the phone to portrait, landscape, or anywhere between. The rendered floor stays level with the real floor.</li>
         <li><strong>STOP</strong> kills your speed immediately. <strong>DBG</strong> shows the live sensor numbers (screen-normal acceleration, jolts, turn rate, roll, and pitch) so you can tune on the phone. <strong>FIRE</strong>, <strong>USE</strong>, and <strong>WPN</strong> stay on screen. The virtual stick is under Graphics &amp; Motion if you want it instead.</li>
       </ul>
@@ -1328,22 +1332,42 @@ html, body {
 
   const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 
+  function readStoredSettings() {
+    try {
+      const raw = localStorage.getItem(Motion.SETTINGS_KEY);
+      if (!raw) return { saved: null, settings: Motion.migrateSettings(null) };
+      const saved = JSON.parse(raw);
+      const settings = Motion.migrateSettings(saved);
+      const previous = saved && saved.settingsVersion;
+      if (!previous || previous < Motion.SETTINGS_VERSION) {
+        localStorage.setItem(Motion.SETTINGS_KEY, JSON.stringify(settings));
+      }
+      return { saved: saved, settings: settings };
+    } catch (e) {
+      return { saved: null, settings: Motion.migrateSettings(null) };
+    }
+  }
+
+  const stored = readStoredSettings();
+  const savedSettings = stored.settings;
+
   const state = {
     mode: 'title',
     levelIdx: 0,
     diffIdx: 1,
-    quality: 'high',
-    mobileMode: 'imu', // 'imu' | 'stick'
+    quality: savedSettings.quality || 'high',
+    mobileMode: savedSettings.mobileMode || 'imu',
     imuActive: false,
-    joltSensitivity: TUNE.joltSensitivity,
-    maxSpeed: TUNE.maxSpeed,
-    glideTime: TUNE.glideTime,
-    turnGain: TUNE.turnGain,
-    aimGain: TUNE.aimGain,
-    showSensorDebug: false,
-    sens: 1.0,
-    fov: 78,
-    showTouch: isTouchDevice,
+    joltSensitivity: savedSettings.joltSensitivity,
+    maxSpeed: savedSettings.maxSpeed,
+    glideTime: savedSettings.glideTime,
+    turnGain: savedSettings.turnGain,
+    aimGain: savedSettings.aimGain,
+    invertPitch: !!savedSettings.invertPitch,
+    showSensorDebug: !!savedSettings.showSensorDebug,
+    sens: savedSettings.sens != null ? savedSettings.sens : 1.0,
+    fov: savedSettings.fov != null ? savedSettings.fov : 78,
+    showTouch: typeof savedSettings.showTouch === 'boolean' ? savedSettings.showTouch : isTouchDevice,
     showMinimap: true,
 
     grid: [],
@@ -1391,6 +1415,7 @@ html, body {
     glideTime: state.glideTime,
     turnGain: state.turnGain,
     aimGain: state.aimGain,
+    invertPitch: state.invertPitch,
     onJolt: (dir) => {
       if (dir === 'forward') SFX.vibrate(16);
       else if (dir === 'back') SFX.vibrate([12, 28, 16]);
@@ -2212,7 +2237,7 @@ html, body {
       }
       fIn += motion.velF;
       const bar = document.getElementById('imu-bar');
-      const pct = Math.min(50, Math.abs(motion.velF) * 34);
+      const pct = Math.min(50, Math.abs(motion.velF) / Math.max(0.2, state.maxSpeed) * 50);
       if (motion.velF >= 0) {
         bar.style.left = '50%'; bar.style.width = pct + '%'; bar.style.background = '#38bdf8';
       } else {
@@ -2226,7 +2251,7 @@ html, body {
     }
 
     const mag = Math.hypot(fIn, sIn);
-    if (mag > 1.45) { fIn = (fIn / mag) * 1.45; sIn = (sIn / mag) * 1.45; }
+    if (mag > 2.2) { fIn = (fIn / mag) * 2.2; sIn = (sIn / mag) * 2.2; }
 
     const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 8.2 : 6.0;
     const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
@@ -2777,13 +2802,15 @@ html, body {
     state.glideTime = tuneNum('opt-glide', TUNE.glideTime);
     state.turnGain = tuneNum('opt-turn', TUNE.turnGain);
     state.aimGain = tuneNum('opt-aim', TUNE.aimGain);
+    state.invertPitch = document.getElementById('opt-invert-pitch').checked;
     state.showSensorDebug = document.getElementById('opt-sensor-debug').checked;
     state.imu.setTuning({
       joltSensitivity: state.joltSensitivity,
       maxSpeed: state.maxSpeed,
       glideTime: state.glideTime,
       turnGain: state.turnGain,
-      aimGain: state.aimGain
+      aimGain: state.aimGain,
+      invertPitch: state.invertPitch
     });
     state.sens = parseFloat(document.getElementById('opt-sens').value) || 1.0;
     state.fov = parseInt(document.getElementById('opt-fov').value, 10) || 78;
@@ -2795,6 +2822,7 @@ html, body {
     const pr = state.quality === 'ultra' ? Math.min(window.devicePixelRatio || 1, 2) : state.quality === 'high' ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
     renderer.setPixelRatio(pr);
     document.getElementById('btn-mute').textContent = SFX.isEnabled() ? 'SFX: ON' : 'SFX: OFF';
+    persistSettings();
 
     if (state.mobileMode === 'imu' && state.showTouch) {
       enablePhoneMotion(true);
@@ -2834,6 +2862,7 @@ html, body {
     const box = document.getElementById('opt-sensor-debug');
     if (box) box.checked = state.showSensorDebug;
     syncSensorDebugVisibility();
+    persistSettings();
   });
 
   document.getElementById('btn-resume').addEventListener('click', resumeGame);
@@ -2855,8 +2884,52 @@ html, body {
     SFX.setEnabled(!SFX.isEnabled());
     document.getElementById('opt-sfx').checked = SFX.isEnabled();
     document.getElementById('btn-mute').textContent = SFX.isEnabled() ? 'SFX: ON' : 'SFX: OFF';
+    persistSettings();
   });
-  document.getElementById('opt-touch').checked = state.showTouch;
+  function persistSettings() {
+    const payload = {
+      settingsVersion: Motion.SETTINGS_VERSION,
+      quality: state.quality,
+      mobileMode: state.mobileMode,
+      joltSensitivity: state.joltSensitivity,
+      maxSpeed: state.maxSpeed,
+      glideTime: state.glideTime,
+      turnGain: state.turnGain,
+      aimGain: state.aimGain,
+      invertPitch: !!state.invertPitch,
+      showSensorDebug: !!state.showSensorDebug,
+      sens: state.sens,
+      fov: state.fov,
+      sfx: SFX.isEnabled(),
+      showTouch: !!state.showTouch
+    };
+    try { localStorage.setItem(Motion.SETTINGS_KEY, JSON.stringify(payload)); } catch (e) {}
+  }
+
+  function syncSettingsForm() {
+    const setVal = (id, value) => {
+      const el = document.getElementById(id);
+      if (el && value != null && value !== '') el.value = value;
+    };
+    setVal('opt-quality', state.quality);
+    setVal('opt-mobile-mode', state.mobileMode);
+    setVal('opt-jolt', state.joltSensitivity);
+    setVal('opt-max-speed', state.maxSpeed);
+    setVal('opt-glide', state.glideTime);
+    setVal('opt-turn', state.turnGain);
+    setVal('opt-aim', state.aimGain);
+    setVal('opt-sens', state.sens);
+    setVal('opt-fov', state.fov);
+    document.getElementById('opt-invert-pitch').checked = !!state.invertPitch;
+    document.getElementById('opt-sensor-debug').checked = !!state.showSensorDebug;
+    document.getElementById('opt-sfx').checked = SFX.isEnabled();
+    document.getElementById('opt-touch').checked = state.showTouch;
+  }
+
+  if (typeof savedSettings.sfx === 'boolean') SFX.setEnabled(savedSettings.sfx);
+  document.getElementById('btn-mute').textContent = SFX.isEnabled() ? 'SFX: ON' : 'SFX: OFF';
+  syncSettingsForm();
+
   function bindRangeLabel(inputId, labelId, format) {
     const el = document.getElementById(inputId);
     const lbl = document.getElementById(labelId);

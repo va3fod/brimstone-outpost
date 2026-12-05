@@ -204,7 +204,7 @@ test('roll is level in landscape once the viewport has rotated, and defined upsi
   angleNear(heldUpside, Math.PI, 1e-6);
 });
 
-test('pitch tilt aims up when the top of the phone moves away, and roll does not change it', () => {
+test('geometric pitch is positive when the top of the phone tilts away, and roll does not change it', () => {
   near(Z.screenPitchFromUp(upForPitch(0)), 0, 1e-9);
   const away = Z.screenPitchFromUp(upForPitch(20 * DEG));
   const toward = Z.screenPitchFromUp(upForPitch(-15 * DEG));
@@ -607,7 +607,7 @@ test('trace: roll stays correct past 90 degrees and does not flip while crossing
   angleNear(land[land.length - 1].roll, 0, 3 * DEG);
 });
 
-test('trace: tilting the phone moves aim, and CAL puts the current grip back to center', () => {
+test('trace: tilting the top of the phone away aims down, and CAL recenters', () => {
   const ctl = makeController({ aimGain: 1.2, aimLimit: 1.2 });
   let t = 0;
   const upright = restFrames(upForPitch(0), 0.35, t);
@@ -618,8 +618,8 @@ test('trace: tilting the phone moves aim, and CAL puts the current grip back to 
   t += held.length / 60;
   const motions = play(ctl, [].concat(upright, slew, held));
   const aim = motions[motions.length - 1].pitch;
-  near(aim, 20 * DEG * 1.2, 3 * DEG);
-  assert.ok(aim > 0);
+  near(aim, -20 * DEG * 1.2, 3 * DEG);
+  assert.ok(aim < 0, 'top tilted away should aim down');
 
   ctl.calibrate();
   const recentered = play(ctl, restFrames(upForPitch(20 * DEG), 0.3, t + 0.05));
@@ -633,7 +633,25 @@ test('trace: tilting the phone moves aim, and CAL puts the current grip back to 
   t2 += downSlew.length / 60;
   const downHold = restFrames(upForPitch(-18 * DEG), 0.3, t2);
   const down = play(ctl2, [].concat(up2, downSlew, downHold));
-  assert.ok(down[down.length - 1].pitch < -12 * DEG);
+  assert.ok(down[down.length - 1].pitch > 12 * DEG, 'top tilted toward you should aim up');
+});
+
+test('trace: invert aim flips the new default and does not undo it by default', () => {
+  function aimFor(extra) {
+    const ctl = makeController(Object.assign({ aimGain: 1, aimLimit: 1 }, extra || {}));
+    let t = 0;
+    const upright = restFrames(upForPitch(0), 0.3, t);
+    t += upright.length / 60;
+    const slew = slewPitch(0, 20 * DEG, 0.35, t);
+    t += slew.length / 60;
+    const held = restFrames(upForPitch(20 * DEG), 0.3, t);
+    return play(ctl, [].concat(upright, slew, held)).pop().pitch;
+  }
+  const normal = aimFor();
+  const inverted = aimFor({ invertPitch: true });
+  assert.ok(normal < 0);
+  assert.ok(inverted > 0);
+  near(inverted, -normal, 3 * DEG);
 });
 
 test('trace: a push does not drag the horizon or the aim', () => {
@@ -701,15 +719,107 @@ test('trace: roll smoothing matches at 30 Hz and 60 Hz', () => {
   angleNear(a, b, 0.02);
 });
 
-test('shipped page is V2.7 and no longer folds the horizon with abs()', () => {
+test('defaults give a harder jolt more speed and a longer coast than V2.7', () => {
+  assert.equal(Z.DEFAULT_TUNING.glideTime, 2.5);
+  assert.ok(Z.DEFAULT_TUNING.speedPerMps >= 1.3 && Z.DEFAULT_TUNING.speedPerMps <= 1.5);
+  assert.ok(Z.DEFAULT_TUNING.maxSpeed >= Z.V27_TUNING.maxSpeed * 1.3, 'max speed must not cap the faster jolt back down');
+  assert.equal(Z.DEFAULT_TUNING.pitchSign, -1);
+
+  function peak(speedPerMps, maxSpeed) {
+    const ctl = makeController({ speedPerMps: speedPerMps, maxSpeed: maxSpeed, glideTime: 2.5 });
+    const up = { x: 0, y: G, z: 0 };
+    const frames = [].concat(
+      restFrames(up, 0.4, 0),
+      accelFrames(up, -8, 0.1, 0.4),
+      accelFrames(up, 8, 0.1, 0.5),
+      restFrames(up, 0.2, 0.6)
+    );
+    let best = 0;
+    for (const m of play(ctl, frames)) if (m.velF > best) best = m.velF;
+    return best;
+  }
+  const oldScale = peak(1, 4);
+  const now = peak(Z.DEFAULT_TUNING.speedPerMps, Z.DEFAULT_TUNING.maxSpeed);
+  near(now, oldScale * Z.DEFAULT_TUNING.speedPerMps, oldScale * 0.08);
+  assert.ok(now < Z.DEFAULT_TUNING.maxSpeed - 0.05, `a moderate push was capped at ${now}`);
+});
+
+test('saved V2.7 settings pick up the flipped aim and the new speed defaults', () => {
+  const fresh = Z.migrateSettings(null);
+  assert.equal(fresh.settingsVersion, Z.SETTINGS_VERSION);
+  assert.equal(fresh.invertPitch, false);
+  assert.equal(fresh.pitchSign, -1);
+  assert.equal(fresh.maxSpeed, Z.DEFAULT_TUNING.maxSpeed);
+  assert.equal(fresh.glideTime, 2.5);
+
+  const oldDefaults = Z.migrateSettings({
+    settingsVersion: 1,
+    maxSpeed: 1.25,
+    glideTime: 1.5,
+    speedPerMps: 1,
+    pitchSign: 1,
+    aimGain: 1.6,
+    joltSensitivity: 1.4
+  });
+  assert.equal(oldDefaults.settingsVersion, 2);
+  assert.equal(oldDefaults.pitchSign, -1);
+  assert.equal(oldDefaults.invertPitch, false);
+  assert.equal(oldDefaults.maxSpeed, Z.DEFAULT_TUNING.maxSpeed);
+  assert.equal(oldDefaults.glideTime, 2.5);
+  assert.equal(oldDefaults.speedPerMps, Z.DEFAULT_TUNING.speedPerMps);
+  assert.equal(oldDefaults.aimGain, 1.6);
+  assert.equal(oldDefaults.joltSensitivity, 1.4);
+
+  const custom = Z.migrateSettings({
+    maxSpeed: 1,
+    glideTime: 2,
+    pitchSign: -1,
+    turnGain: 5
+  });
+  assert.equal(custom.maxSpeed, 1);
+  assert.equal(custom.glideTime, 2);
+  assert.equal(custom.turnGain, 5);
+  assert.equal(custom.invertPitch, true, 'an absolute V2.7 sign of -1 becomes invert-on after the flip');
+  assert.equal(custom.pitchSign, 1);
+
+  const relative = Z.migrateSettings({ settingsVersion: 1, invertPitch: true, maxSpeed: 0.8 });
+  assert.equal(relative.invertPitch, true);
+  assert.equal(relative.pitchSign, 1);
+  assert.equal(relative.maxSpeed, 0.8);
+
+  const already = Z.migrateSettings({
+    settingsVersion: 2,
+    invertPitch: false,
+    maxSpeed: 1.25,
+    glideTime: 1.5,
+    pitchSign: 1
+  });
+  assert.equal(already.invertPitch, false);
+  assert.equal(already.pitchSign, -1);
+  assert.equal(already.maxSpeed, 1.25, 'a V2.8 player who picked the old max speed keeps it');
+  assert.equal(already.glideTime, 1.5);
+});
+
+test('shipped page is V2.8 and no longer folds the horizon with abs()', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /motion-controls\.js/);
-  assert.match(html, /V2\.7/);
+  assert.match(html, /V2\.8/);
+  assert.equal(html.includes('V2.7'), false);
   assert.equal(html.includes('Math.abs(this.gScreenY)'), false);
   assert.equal(html.includes('opt-imu-invert'), false);
   assert.match(html, /id="opt-jolt"/);
+  assert.match(html, /id="opt-invert-pitch"/);
   assert.match(html, /id="sensor-debug"/);
+  assert.match(html, /value="1\.75"/);
+  assert.match(html, /value="2\.5"/);
+  assert.match(html, /max="4"/);
+  assert.match(html, /mag > 2\.2/);
+  assert.match(html, /migrateSettings/);
+  const motion = fs.readFileSync(path.join(__dirname, '..', 'motion-controls.js'), 'utf8');
+  assert.match(motion, /zoran-shooter-settings/);
+  assert.match(motion, /VERSION = '2\.8'/);
   assert.match(html, /Phone motion needs a secure page/);
+  assert.match(html, /toward you to aim up/);
   const redirect = fs.readFileSync(path.join(__dirname, '..', 'zoran_shooter_modern.html'), 'utf8');
   assert.match(redirect, /location\.replace\('\.\/'\)/);
 });
