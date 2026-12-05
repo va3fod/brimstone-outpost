@@ -800,10 +800,12 @@ test('saved V2.7 settings pick up the flipped aim and the new speed defaults', (
   assert.equal(already.glideTime, 1.5);
 });
 
-test('shipped page is V2.8 and no longer folds the horizon with abs()', () => {
+test('shipped page is V2.9 and no longer folds the horizon with abs()', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /motion-controls\.js/);
-  assert.match(html, /V2\.8/);
+  assert.match(html, /stats-store\.js/);
+  assert.match(html, /V2\.9/);
+  assert.equal(html.includes('V2.8'), false);
   assert.equal(html.includes('V2.7'), false);
   assert.equal(html.includes('Math.abs(this.gScreenY)'), false);
   assert.equal(html.includes('opt-imu-invert'), false);
@@ -817,7 +819,12 @@ test('shipped page is V2.8 and no longer folds the horizon with abs()', () => {
   assert.match(html, /migrateSettings/);
   const motion = fs.readFileSync(path.join(__dirname, '..', 'motion-controls.js'), 'utf8');
   assert.match(motion, /zoran-shooter-settings/);
-  assert.match(motion, /VERSION = '2\.8'/);
+  assert.match(motion, /VERSION = '2\.9'/);
+  assert.match(html, /Created from Val's ideas \(VA3FOD\)/);
+  assert.match(html, /aschiuta@gmail\.com/);
+  assert.match(html, /id="screen-stats"/);
+  assert.match(html, /id="screen-about"/);
+  assert.match(html, /id="about-copy"/);
   assert.match(html, /Phone motion needs a secure page/);
   assert.match(html, /toward you to aim up/);
   const redirect = fs.readFileSync(path.join(__dirname, '..', 'zoran_shooter_modern.html'), 'utf8');
