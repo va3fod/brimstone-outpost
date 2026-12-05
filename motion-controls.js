@@ -37,7 +37,7 @@
   'use strict';
 
   const GRAVITY = 9.80665;
-  const VERSION = '2.9';
+  const VERSION = '3.0';
   const SETTINGS_VERSION = 2;
   const SETTINGS_KEY = 'zoran-shooter-settings';
   /* What V2.7 stored, when it stored anything. Used only to recognize
@@ -438,7 +438,8 @@
       aimGain: DEFAULT_TUNING.aimGain,
       speedPerMps: DEFAULT_TUNING.speedPerMps,
       invertPitch: false,
-      pitchSign: DEFAULT_TUNING.pitchSign
+      pitchSign: DEFAULT_TUNING.pitchSign,
+      motionPanelOpen: false
     };
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return fresh;
 
@@ -452,9 +453,10 @@
       aimGain: fresh.aimGain,
       speedPerMps: fresh.speedPerMps,
       invertPitch: false,
-      pitchSign: fresh.pitchSign
+      pitchSign: fresh.pitchSign,
+      motionPanelOpen: false
     };
-    const passthrough = ['quality', 'mobileMode', 'showSensorDebug', 'sfx', 'showTouch'];
+    const passthrough = ['quality', 'showSensorDebug', 'sfx', 'showTouch'];
     const numbers = ['joltSensitivity', 'maxSpeed', 'glideTime', 'turnGain', 'aimGain', 'speedPerMps', 'sens', 'fov'];
     for (let i = 0; i < numbers.length; i++) {
       const key = numbers[i];
@@ -466,6 +468,8 @@
       const key = passthrough[i];
       if (saved[key] !== undefined) out[key] = saved[key];
     }
+    if (typeof saved.motionPanelOpen === 'boolean') out.motionPanelOpen = saved.motionPanelOpen;
+    /* mobileMode ('stick' or 'imu') is ignored. Phone play is motion only. */
 
     if (version >= SETTINGS_VERSION) {
       out.invertPitch = !!saved.invertPitch;

@@ -800,15 +800,59 @@ test('saved V2.7 settings pick up the flipped aim and the new speed defaults', (
   assert.equal(already.glideTime, 1.5);
 });
 
-test('shipped page is V2.9 and no longer folds the horizon with abs()', () => {
+test('a saved stick mode is ignored and the motion panel defaults to collapsed', () => {
+  const fresh = Z.migrateSettings(null);
+  assert.equal(fresh.motionPanelOpen, false);
+  assert.equal(fresh.mobileMode, undefined);
+
+  const stick = Z.migrateSettings({
+    settingsVersion: 2,
+    mobileMode: 'stick',
+    invertPitch: false,
+    maxSpeed: 1.1,
+    motionPanelOpen: true
+  });
+  assert.equal(stick.mobileMode, undefined);
+  assert.equal(stick.motionPanelOpen, true);
+  assert.equal(stick.maxSpeed, 1.1);
+  assert.equal(stick.invertPitch, false);
+  assert.equal(stick.pitchSign, -1);
+
+  const oldStick = Z.migrateSettings({ settingsVersion: 1, mobileMode: 'stick', pitchSign: 1, maxSpeed: 1.25 });
+  assert.equal(oldStick.mobileMode, undefined);
+  assert.equal(oldStick.motionPanelOpen, false);
+  assert.equal(oldStick.pitchSign, -1);
+});
+
+test('shipped page is V3.0, phone motion only, and the motion panel starts collapsed', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /motion-controls\.js/);
   assert.match(html, /stats-store\.js/);
-  assert.match(html, /V2\.9/);
+  assert.match(html, /V3\.0/);
+  assert.equal(html.includes('V2.9'), false);
   assert.equal(html.includes('V2.8'), false);
   assert.equal(html.includes('V2.7'), false);
   assert.equal(html.includes('Math.abs(this.gScreenY)'), false);
   assert.equal(html.includes('opt-imu-invert'), false);
+  assert.equal(html.includes('DEPLOY INTO MISSION'), false);
+  assert.equal(html.includes('DEPLOY WITH PHONE MOTION'), false);
+  assert.equal(html.includes('id="btn-start"'), false);
+  assert.equal(html.includes('id="btn-start-imu"'), false);
+  assert.equal(html.includes('id="stick-zone"'), false);
+  assert.equal(html.includes('id="stick-knob"'), false);
+  assert.equal(html.includes('stick-mode'), false);
+  assert.equal(html.includes('id="opt-mobile-mode"'), false);
+  assert.equal(html.includes('Virtual Stick'), false);
+  assert.equal(html.includes('lookId'), false);
+  assert.equal(html.includes('id="btn-imu-toggle"'), false);
+  assert.equal(html.includes('bottom: 204px'), false);
+  assert.equal(html.includes('bottom: 268px'), false);
+  assert.match(html, /id="btn-deploy"/);
+  assert.match(html, />DEPLOY</);
+  assert.match(html, /id="imu-dock" class="hidden collapsed"/);
+  assert.match(html, /id="btn-motion-toggle"/);
+  assert.match(html, /id="screen-motion-denied"/);
+  assert.match(html, /id="btn-motion-retry"/);
   assert.match(html, /id="opt-jolt"/);
   assert.match(html, /id="opt-invert-pitch"/);
   assert.match(html, /id="sensor-debug"/);
@@ -819,7 +863,8 @@ test('shipped page is V2.9 and no longer folds the horizon with abs()', () => {
   assert.match(html, /migrateSettings/);
   const motion = fs.readFileSync(path.join(__dirname, '..', 'motion-controls.js'), 'utf8');
   assert.match(motion, /zoran-shooter-settings/);
-  assert.match(motion, /VERSION = '2\.9'/);
+  assert.match(motion, /VERSION = '3\.0'/);
+  assert.equal(motion.includes("passthrough = ['quality', 'mobileMode'"), false);
   assert.match(html, /Created from Val's ideas \(VA3FOD\)/);
   assert.match(html, /aschiuta@gmail\.com/);
   assert.match(html, /id="screen-stats"/);
