@@ -10,14 +10,14 @@ Use that https link (not a file opened from disk) if you want phone motion contr
 
 The previous path [zoran_shooter_modern.html](https://va3fod.github.io/brimstone-outpost/zoran_shooter_modern.html) still works; it is a small redirect to the same game. `index.html` is the only copy of the game.
 
-This V2.1 release replaces the earlier Grok-built V1.1 game on this site. Older versions remain in git history and in the [v1.0](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.0) and [v1.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.1) releases.
+This V2.2 release is the current game on this site. It replaces the earlier Grok-built V1.1 game. Older versions remain in git history and in the [v2.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.1), [v1.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.1), and [v1.0](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.0) releases.
 
 ## What's inside
 - Five sectors: **Outpost Gate, Coolant Works, The Foundry, Ashen Halls, Brimstone Core** (The Warlord).
 - Weapons: Pulse Blade, Pulse Sidearm, Scattergun, Rotary Cannon, Rocket Launcher.
 - Red, blue and yellow keycards; medkits, armor, ammo crates, and explosive canisters.
 - Graphics quality: Ultra (full lighting + fog), High (balanced 60 FPS), or Performance.
-- Phone motion (IMU): push the phone forward to walk, pull it toward you to step back, and turn with your wrist. Tap **ZERO** to recenter. Haptic pulses confirm a forward or backward stride.
+- Phone motion (IMU) with cruise and inertia: push to accelerate and hold a cruise speed (a firmer or second push speeds you up further), pull to brake or reverse, and twist your wrist to turn. Tap **STOP** to halt immediately. The IMU bar shows speed (SPD) and turn rate (TRN). Haptic pulses confirm motion changes.
 - Virtual stick + drag look is available as a fallback under Graphics & Motion, where you can also tune turn sensitivity and the push/pull threshold.
 - In-game **How to Play & Motion** guide (HELP).
 
@@ -29,14 +29,14 @@ On a phone, tap **Deploy with Phone Motion (IMU)** on the title screen and allow
 ## Controls
 | | Desktop | Phone (touch) | Phone (IMU motion) |
 |---|---|---|---|
-| Move | W A S D (Shift = sprint) | Left thumb joystick | Push the phone forward; pull it toward you to go back |
-| Look / Aim | Mouse (click the 3D view to lock the cursor) or arrow keys | Drag on the right side | Wrist turn left / right |
+| Move | W A S D (Shift = sprint) | Left thumb joystick | Push to accelerate and cruise; pull to brake, then pull again to go backward |
+| Look / Aim | Mouse (click the 3D view to lock the cursor) or arrow keys | Drag on the right side | Wrist twist to turn; opposite twist cancels |
 | Fire | Click or Space | FIRE | FIRE |
 | Open doors / exit | E or F | USE | USE |
 | Switch weapon | 1–5 or mouse wheel | WPN | WPN |
 | Minimap | M | MAP | MAP |
 | Pause | P or Esc | Pause | Pause |
-| Recenter motion | — | — | ZERO |
+| Halt motion | — | — | STOP |
 | Help | — | HELP | HELP |
 
 The repository keeps its original name (`brimstone-outpost`) so the play link stays the same.

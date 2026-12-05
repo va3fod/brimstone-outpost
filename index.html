@@ -463,9 +463,10 @@ html, body {
 </div>
 
 <div id="imu-pill" class="hidden">
-  <span>IMU</span>
+  <span id="imu-spd-txt" style="min-width:62px;">SPD 0.0</span>
   <div id="imu-meter"><div id="imu-bar"></div></div>
-  <button id="btn-imu-zero">ZERO</button>
+  <span id="imu-trn-txt" style="min-width:58px; color:#7dd3fc;">TRN 0.0</span>
+  <button id="btn-imu-zero">STOP</button>
 </div>
 
 <!-- TITLE SCREEN -->
@@ -558,13 +559,12 @@ html, body {
     </div>
 
     <div class="guide-sec">
-      <h3>2. Phone Haptic Motion Controls (IMU)</h3>
+      <h3>2. Phone Haptic Motion Controls (IMU Cruise &amp; Inertia)</h3>
       <ul class="guide-list">
-        <li><strong>Enable:</strong> Tap <em>Deploy with Phone Motion (IMU)</em> on the title screen, or tap <strong>IMU: OFF</strong> at the top-right during gameplay, and allow motion sensors if prompted.</li>
-        <li><strong>Move Forward:</strong> Hold the phone facing you and <strong>push it forward</strong> away from you. A crisp haptic pulse confirms your forward stride—stopping your arm will not bounce you backward. Repeat pushes to keep moving.</li>
-        <li><strong>Move Backward:</strong> Give a quick <strong>pull toward you</strong> (confirmed by a double haptic pulse).</li>
-        <li><strong>Turn Left / Right:</strong> <strong>Rotate the phone with your wrist</strong> left or right to look around smoothly in portrait or landscape. Tap <strong>ZERO</strong> on the bottom IMU bar anytime to recenter.</li>
-        <li><strong>Bottom Buttons:</strong> Only <strong>USE</strong> (doors/portal), <strong>WPN</strong> (switch weapon), and <strong>FIRE</strong> stay on screen. Tune <em>Push Threshold</em> and <em>Turn Sensitivity</em> anytime under <strong>Graphics &amp; Motion</strong>.</li>
+        <li><strong>Accelerate &amp; Cruise Forward:</strong> Push the phone forward away from you and stop. The character smoothly accelerates and <strong>maintains cruise speed</strong> with gentle physical inertia (a firmer push or second push speeds you up further).</li>
+        <li><strong>Decelerate, Stop &amp; Reverse:</strong> Pull the phone toward you and stop to <strong>brake / decelerate</strong> down to a full stop. Pull again while stopped to cruise backward.</li>
+        <li><strong>Twist-to-Turn:</strong> Twist the phone slower or faster left/right with your wrist and stop—your character turns smoothly at that speed (with gentle coasting inertia). Twist slightly in the opposite direction to cancel the turn and face straight ahead.</li>
+        <li><strong>Instant Stop &amp; Bottom Buttons:</strong> Tap <strong>STOP</strong> on the bottom IMU bar to halt all motion immediately. Only <strong>USE</strong>, <strong>WPN</strong>, and <strong>FIRE</strong> stay on screen. Tune sensitivity &amp; push threshold under <strong>Graphics &amp; Motion</strong>.</li>
       </ul>
     </div>
 
@@ -1313,14 +1313,7 @@ html, body {
       swapAnim: 0
     },
 
-    imu: {
-      velF: 0,
-      yawRate: 0,
-      lpZ: 0,
-      lockUntil: 0,
-      lastTime: 0,
-      hasData: false
-    },
+    imu: null,
 
     kills: 0,
     totalEnemies: 0,
@@ -1330,59 +1323,215 @@ html, body {
     titleOrbit: 0
   };
 
-  /* --- IMU DeviceMotion Listener (Aerospace Gravity-Aligned Gyro + Braking-Rejecting Thrust) --- */
+  /* --- IMU_CONTROLLER_START --- */
+  class ImuFlightController {
+    constructor(opts = {}) {
+      this.pushThreshold = opts.pushThreshold ?? 2.0;      // m/s^2
+      this.turnSensitivity = opts.turnSensitivity ?? 1.2;  // multiplier
+      this.twistThresholdDeg = opts.twistThresholdDeg ?? 24; // deg/s start
+      this.twistReleaseDeg = opts.twistReleaseDeg ?? 14;     // deg/s stop
+      this.linearDrag = opts.linearDrag ?? 0.14;           // gentle natural coasting decay
+      this.angularDrag = opts.angularDrag ?? 0.42;         // gentle rotational coasting decay
+      this.onHaptic = opts.onHaptic || (() => {});
+      this.reset();
+    }
+
+    reset() {
+      this.targetVelF = 0;
+      this.velF = 0;
+      this.targetYawRate = 0;
+      this.yawRate = 0;
+      this.lpZ = 0;
+      this.hasData = false;
+      // Push/Pull peak-capture + rebound rejection
+      this.thrustDir = 0;
+      this.thrustPeak = 0;
+      this.thrustStartMs = 0;
+      this.thrustLockUntil = 0;
+      // Twist peak-capture + rebound rejection
+      this.twistDir = 0;
+      this.twistPeak = 0;
+      this.twistStartMs = 0;
+      this.twistLockUntil = 0;
+    }
+
+    stopAll() {
+      this.targetVelF = 0;
+      this.velF = 0;
+      this.targetYawRate = 0;
+      this.yawRate = 0;
+      this.thrustDir = 0;
+      this.twistDir = 0;
+    }
+
+    feedSample(sample, nowMs) {
+      this.hasData = true;
+      // 1. Extract gravity-removed linear Z acceleration (push away = -Z, pull toward = +Z)
+      let az = null;
+      if (sample.acceleration && typeof sample.acceleration.z === 'number' && !Number.isNaN(sample.acceleration.z)) {
+        az = sample.acceleration.z;
+      } else if (sample.accelerationIncludingGravity && typeof sample.accelerationIncludingGravity.z === 'number') {
+        const rawZ = sample.accelerationIncludingGravity.z;
+        this.lpZ = this.lpZ * 0.86 + rawZ * 0.14;
+        az = rawZ - this.lpZ;
+      }
+
+      if (az !== null) {
+        this._processLinearZ(az, nowMs);
+      }
+
+      // 2. Extract gravity-aligned world yaw rate (deg/s) for portrait & landscape
+      const rr = sample.rotationRate;
+      const ag = sample.accelerationIncludingGravity;
+      if (rr && typeof rr.alpha === 'number' && typeof rr.beta === 'number' && typeof rr.gamma === 'number') {
+        let yawDeg = 0;
+        if (ag && typeof ag.x === 'number' && typeof ag.y === 'number' && typeof ag.z === 'number') {
+          const gMag = Math.hypot(ag.x, ag.y, ag.z) || 9.81;
+          yawDeg = (rr.beta * ag.x + rr.gamma * ag.y + rr.alpha * ag.z) / gMag;
+        } else {
+          yawDeg = rr.gamma || rr.alpha || 0;
+        }
+        this._processGyroYaw(yawDeg, nowMs);
+      }
+    }
+
+    _processLinearZ(az, nowMs) {
+      if (nowMs < this.thrustLockUntil) return;
+      const th = this.pushThreshold;
+
+      if (this.thrustDir === 0) {
+        if (az < -th) {
+          this.thrustDir = 1; // push forward
+          this.thrustPeak = Math.abs(az);
+          this.thrustStartMs = nowMs;
+        } else if (az > th) {
+          this.thrustDir = -1; // pull backward / brake
+          this.thrustPeak = Math.abs(az);
+          this.thrustStartMs = nowMs;
+        }
+      } else {
+        const sameSign = (this.thrustDir === 1 && az < -th * 0.5) || (this.thrustDir === -1 && az > th * 0.5);
+        if (sameSign) {
+          if (Math.abs(az) > this.thrustPeak) this.thrustPeak = Math.abs(az);
+        }
+        // Commit impulse once peak subsides or after 85ms peak window, then lock out braking rebound for 360ms
+        if (!sameSign || (nowMs - this.thrustStartMs) >= 85) {
+          this._commitThrust(this.thrustDir, this.thrustPeak);
+          this.thrustDir = 0;
+          this.thrustPeak = 0;
+          this.thrustLockUntil = nowMs + 360;
+        }
+      }
+    }
+
+    _commitThrust(dir, peakMag) {
+      const step = Math.min(0.95, Math.max(0.42, 0.42 + (peakMag - this.pushThreshold) * 0.14));
+      if (dir === 1) {
+        // Push forward: if reversing, brake to stop first; else accelerate & cruise forward
+        if (this.targetVelF < -0.10) {
+          this.targetVelF = Math.min(0, this.targetVelF + step * 1.25);
+          if (Math.abs(this.targetVelF) < 0.16) this.targetVelF = 0;
+          this.onHaptic('brake');
+        } else {
+          this.targetVelF = Math.min(1.45, this.targetVelF + step);
+          this.onHaptic('forward');
+        }
+      } else {
+        // Pull toward user: if moving forward, brake/decelerate to stop first; else reverse cruise
+        if (this.targetVelF > 0.10) {
+          this.targetVelF = Math.max(0, this.targetVelF - step * 1.25);
+          if (Math.abs(this.targetVelF) < 0.16) this.targetVelF = 0;
+          this.onHaptic('brake');
+        } else {
+          this.targetVelF = Math.max(-1.15, this.targetVelF - step);
+          this.onHaptic('backward');
+        }
+      }
+    }
+
+    _processGyroYaw(yawDeg, nowMs) {
+      if (nowMs < this.twistLockUntil) return;
+      const absW = Math.abs(yawDeg);
+
+      if (this.twistDir === 0) {
+        if (absW >= this.twistThresholdDeg) {
+          this.twistDir = yawDeg > 0 ? 1 : -1;
+          this.twistPeak = absW;
+          this.twistStartMs = nowMs;
+        }
+      } else {
+        const sameDir = (yawDeg * this.twistDir) > 0 && absW >= this.twistReleaseDeg;
+        if (sameDir && absW > this.twistPeak) this.twistPeak = absW;
+        // Commit twist when wrist stops or after 170ms window, then reject wrist-relax rebound for 260ms
+        if (!sameDir || (nowMs - this.twistStartMs) >= 170) {
+          this._commitTwist(this.twistDir, this.twistPeak);
+          this.twistDir = 0;
+          this.twistPeak = 0;
+          this.twistLockUntil = nowMs + 260;
+        }
+      }
+    }
+
+    _commitTwist(dir, peakDeg) {
+      // If currently turning in the opposite direction, counter-twist cancels the turn cleanly to 0
+      if (this.targetYawRate * dir < -0.08) {
+        this.targetYawRate = 0;
+        this.onHaptic('turn_stop');
+        return;
+      }
+      // Map wrist twist speed (24..160 deg/s) to smooth character turn rate (0.38..2.1 rad/s)
+      const norm = Math.min(1, Math.max(0, (peakDeg - this.twistThresholdDeg) / 130));
+      const rate = (0.38 + norm * 1.45) * this.turnSensitivity;
+      this.targetYawRate = Math.max(-2.2, Math.min(2.2, dir * rate));
+      this.onHaptic('turn');
+    }
+
+    step(dt) {
+      // Gentle physical inertia drag on cruise targets so speed decays naturally unless re-commanded
+      this.targetVelF *= Math.exp(-dt * this.linearDrag);
+      if (Math.abs(this.targetVelF) < 0.035) this.targetVelF = 0;
+
+      this.targetYawRate *= Math.exp(-dt * this.angularDrag);
+      if (Math.abs(this.targetYawRate) < 0.03) this.targetYawRate = 0;
+
+      // Smooth physical response (character accelerates/decelerates naturally toward cruise target)
+      const linAlpha = 1 - Math.exp(-dt * 7.5);
+      const angAlpha = 1 - Math.exp(-dt * 9.0);
+      this.velF += (this.targetVelF - this.velF) * linAlpha;
+      this.yawRate += (this.targetYawRate - this.yawRate) * angAlpha;
+      if (Math.abs(this.velF) < 0.01 && this.targetVelF === 0) this.velF = 0;
+      if (Math.abs(this.yawRate) < 0.01 && this.targetYawRate === 0) this.yawRate = 0;
+
+      return { velF: this.velF, yawRate: this.yawRate };
+    }
+  }
+  /* --- IMU_CONTROLLER_END --- */
+
+  state.imu = new ImuFlightController({
+    pushThreshold: state.imuThresh,
+    turnSensitivity: state.imuSens,
+    onHaptic: (kind) => {
+      if (kind === 'forward') SFX.vibrate(18);
+      else if (kind === 'brake') SFX.vibrate([14, 18, 28]);
+      else if (kind === 'backward') SFX.vibrate([14, 24, 14]);
+      else if (kind === 'turn') SFX.vibrate(12);
+      else if (kind === 'turn_stop') SFX.vibrate([10, 16, 10]);
+    }
+  });
+  window.ImuFlightController = ImuFlightController;
+
   let imuListenerBound = false;
   function handleDeviceMotion(e) {
     if (!state.imuActive || state.mode !== 'playing') return;
-    const now = performance.now();
-    state.imu.hasData = true;
-
-    // 1. Linear acceleration along phone Z (screen-normal: push away = -Z, pull toward = +Z)
-    let az = null;
-    if (e.acceleration && typeof e.acceleration.z === 'number' && !isNaN(e.acceleration.z)) {
-      az = e.acceleration.z;
-    } else if (e.accelerationIncludingGravity && typeof e.accelerationIncludingGravity.z === 'number') {
-      const rawZ = e.accelerationIncludingGravity.z;
-      state.imu.lpZ = state.imu.lpZ * 0.86 + rawZ * 0.14;
-      az = rawZ - state.imu.lpZ;
-    }
-
-    if (az !== null && now > state.imu.lockUntil) {
-      const th = state.imuThresh;
-      if (az < -th) {
-        // Push phone forward -> Forward stride/thrust impulse (reject braking rebound for 340ms)
-        const boost = Math.min(1.15, 0.65 + (Math.abs(az) - th) * 0.18);
-        state.imu.velF = Math.min(1.65, Math.max(0.85, state.imu.velF + boost));
-        state.imu.lockUntil = now + 340;
-        SFX.vibrate(18);
-      } else if (az > th) {
-        // Pull phone toward you -> Backward stride impulse
-        const boost = Math.min(1.15, 0.65 + (Math.abs(az) - th) * 0.18);
-        state.imu.velF = Math.max(-1.5, Math.min(-0.8, state.imu.velF - boost));
-        state.imu.lockUntil = now + 340;
-        SFX.vibrate([12, 22, 12]);
-      }
-    }
-
-    // 2. Gravity-aligned world yaw rate from Gyroscope (works in Portrait & Landscape!)
-    const rr = e.rotationRate;
-    const ag = e.accelerationIncludingGravity;
-    if (rr && typeof rr.alpha === 'number' && typeof rr.beta === 'number' && typeof rr.gamma === 'number') {
-      let yawDegPerSec = 0;
-      if (ag && typeof ag.x === 'number' && typeof ag.y === 'number' && typeof ag.z === 'number') {
-        const gMag = Math.hypot(ag.x, ag.y, ag.z) || 9.81;
-        // Dot product of gyro vector (beta=X, gamma=Y, alpha=Z) with normalized gravity vector
-        yawDegPerSec = (rr.beta * ag.x + rr.gamma * ag.y + rr.alpha * ag.z) / gMag;
-      } else {
-        yawDegPerSec = rr.gamma || rr.alpha || 0;
-      }
-      // Deadzone filter to eliminate drift
-      if (Math.abs(yawDegPerSec) < 4.5) yawDegPerSec = 0;
-      state.imu.yawRate = (yawDegPerSec * Math.PI / 180) * state.imuSens * 1.15;
-    }
+    state.imu.feedSample(e, performance.now());
   }
 
   async function enablePhoneMotion(silent = false) {
+    if (window.isSecureContext === false) {
+      if (!silent) showToast('IMU requires HTTPS (browser blocks sensors on local downloads).');
+      setImuActive(false);
+      return false;
+    }
     try {
       if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
         const res = await DeviceMotionEvent.requestPermission();
@@ -1397,7 +1546,7 @@ html, body {
         imuListenerBound = true;
       }
       setImuActive(true);
-      if (!silent) showToast('Phone Motion Active: Push forward, pull back, rotate wrist to turn!');
+      if (!silent) showToast('IMU Cruise Active: Push forward to cruise, pull back to brake/stop, twist to turn!');
       return true;
     } catch (err) {
       if (!silent) showToast('Motion sensors unavailable on this device.');
@@ -1408,8 +1557,7 @@ html, body {
 
   function setImuActive(on) {
     state.imuActive = !!on;
-    state.imu.velF = 0;
-    state.imu.yawRate = 0;
+    state.imu.stopAll();
     const btn = document.getElementById('btn-imu-toggle');
     btn.textContent = state.imuActive ? 'IMU: ON' : 'IMU: OFF';
     btn.classList.toggle('active', state.imuActive);
@@ -1507,7 +1655,7 @@ html, body {
     state.levelGroup.add(ceilMesh);
 
     state.player.keys = { red: false, blue: false, yellow: false };
-    state.imu.velF = 0;
+    state.imu.stopAll();
     if (!preserveLoadout) {
       state.player.hp = 100;
       state.player.armor = 25;
@@ -2130,13 +2278,7 @@ html, body {
     const turnSpeed = 2.35 * state.sens;
     if (keys['ArrowLeft'] || keys['KeyQ']) p.yaw += turnSpeed * dt;
     if (keys['ArrowRight']) p.yaw -= turnSpeed * dt;
-    if (state.imuActive) {
-      p.yaw += state.imu.yawRate * dt;
-      // Smoothly decay gyro rate in case sensor events pause
-      state.imu.yawRate *= Math.exp(-dt * 6.0);
-    }
-
-    // Movement (Keyboard + Virtual Stick + IMU Push/Pull Thrust)
+    // Movement (Keyboard + Virtual Stick + IMU Throttle-Cruise & Twist-Turn)
     let fIn = 0, sIn = 0;
     if (keys['KeyW'] || keys['ArrowUp']) fIn += 1;
     if (keys['KeyS'] || keys['ArrowDown']) fIn -= 1;
@@ -2147,18 +2289,21 @@ html, body {
       fIn -= touchState.moveY;
       sIn += touchState.moveX;
     } else {
-      fIn += state.imu.velF;
-      // Smooth inertial stride damping
-      state.imu.velF *= Math.exp(-dt * 2.5);
-      if (Math.abs(state.imu.velF) < 0.03) state.imu.velF = 0;
-      // Update live IMU thrust meter
+      const motion = state.imu.step(dt);
+      p.yaw += motion.yawRate * dt;
+      fIn += motion.velF;
+      // Update live IMU telemetry pill (SPD + TRN + thrust bar)
       const bar = document.getElementById('imu-bar');
-      const pct = Math.min(50, Math.abs(state.imu.velF) * 32);
-      if (state.imu.velF >= 0) {
+      const pct = Math.min(50, Math.abs(motion.velF) * 34);
+      if (motion.velF >= 0) {
         bar.style.left = '50%'; bar.style.width = pct + '%'; bar.style.background = '#38bdf8';
       } else {
         bar.style.left = (50 - pct) + '%'; bar.style.width = pct + '%'; bar.style.background = '#f97316';
       }
+      const spdTxt = document.getElementById('imu-spd-txt');
+      const trnTxt = document.getElementById('imu-trn-txt');
+      if (spdTxt) spdTxt.textContent = `SPD ${motion.velF >= 0 ? '+' : ''}${motion.velF.toFixed(1)}`;
+      if (trnTxt) trnTxt.textContent = `TRN ${motion.yawRate >= 0 ? '+' : ''}${motion.yawRate.toFixed(1)}`;
     }
 
     const mag = Math.hypot(fIn, sIn);
@@ -2573,7 +2718,7 @@ html, body {
     state.mode = 'paused';
     mouseDown = false;
     touchState.fire = false;
-    state.imu.velF = 0;
+    state.imu.stopAll();
     if (document.pointerLockElement && document.exitPointerLock) {
       try { document.exitPointerLock(); } catch (e) {}
     }
@@ -2596,7 +2741,7 @@ html, body {
     state.mode = 'result';
     mouseDown = false;
     touchState.fire = false;
-    state.imu.velF = 0;
+    state.imu.stopAll();
     if (document.pointerLockElement && document.exitPointerLock) {
       try { document.exitPointerLock(); } catch (e) {}
     }
@@ -2704,6 +2849,8 @@ html, body {
     state.mobileMode = document.getElementById('opt-mobile-mode').value;
     state.imuSens = parseFloat(document.getElementById('opt-imu-sens').value) || 1.2;
     state.imuThresh = parseFloat(document.getElementById('opt-imu-thresh').value) || 2.0;
+    state.imu.turnSensitivity = state.imuSens;
+    state.imu.pushThreshold = state.imuThresh;
     state.sens = parseFloat(document.getElementById('opt-sens').value) || 1.0;
     state.fov = parseInt(document.getElementById('opt-fov').value, 10) || 78;
     SFX.setEnabled(document.getElementById('opt-sfx').checked);
@@ -2737,8 +2884,7 @@ html, body {
     }
   });
   document.getElementById('btn-imu-zero').addEventListener('click', () => {
-    state.imu.velF = 0;
-    state.imu.yawRate = 0;
+    state.imu.stopAll();
     state.player.pitch = 0;
     SFX.vibrate(15);
     showToast('Motion sensors zeroed.');
