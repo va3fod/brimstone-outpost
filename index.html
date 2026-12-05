@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Zoran's Shooter: Modern Edition V2.8</title>
+<title>Zoran's Shooter: Modern Edition V2.9</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
 :root {
@@ -401,6 +401,44 @@ html, body {
 }
 .stat-box .num { font-size: 22px; font-weight: 900; color: var(--accent); }
 .stat-box .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.credit-line {
+  margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted);
+}
+.sector-block {
+  text-align: left; margin: 8px 0; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: rgba(255,255,255,0.03);
+}
+.sector-block h3 { margin: 0 0 4px; font-size: 13px; letter-spacing: 0.3px; }
+.diff-line {
+  display: flex; justify-content: space-between; gap: 8px;
+  font-size: 12px; line-height: 1.45; color: var(--muted);
+}
+.diff-line b { color: var(--text); font-weight: 700; }
+.stats-head {
+  text-align: left; font-size: 11px; font-weight: 800; letter-spacing: 1px;
+  color: var(--accent); margin: 12px 0 6px;
+}
+.about-lead, .about-made { margin: 8px 0; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+.about-made { color: var(--text); font-weight: 700; }
+.about-support {
+  text-align: left; margin: 12px 0; padding: 12px;
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  background: rgba(249, 115, 22, 0.08);
+  border-radius: 12px;
+}
+.about-support h3 { margin: 0 0 6px; font-size: 14px; }
+.about-support p { margin: 0; font-size: 13px; line-height: 1.45; color: #ffedd5; }
+.support-email-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.support-email {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700; font-size: 13px; color: #ffedd5;
+  background: rgba(0,0,0,0.28); border: 1px solid rgba(249, 115, 22, 0.45);
+  border-radius: 10px; padding: 8px 10px;
+  user-select: text; -webkit-user-select: text;
+}
+.support-note { margin-top: 8px !important; font-size: 12px !important; color: var(--muted) !important; }
+#stats-confirm { text-align: left; margin: 8px 0; font-size: 13px; color: #fecaca; }
 
 @media (max-width: 680px) {
   #minimap { width: 88px; height: 88px; }
@@ -502,7 +540,8 @@ html, body {
   <div class="card">
     <div class="brand-kicker">WEBGL 3D PBR</div>
     <h1 class="title-logo">ZORAN'S SHOOTER</h1>
-    <div id="game-version" class="version-tag">V2.8</div>
+    <div id="game-version" class="version-tag">V2.9</div>
+    <p class="credit-line">Created from Val's ideas (VA3FOD) · built with Gemini and Grok Bot</p>
     <p class="subtitle">5-sector 3D first-person shooter. On a phone: push the phone away and stop to go forward, pull it in and stop to go backward, turn your body to turn, and tilt to aim.</p>
     <p id="https-warning" class="https-warning hidden">Phone motion needs a secure page (HTTPS). Open the GitHub Pages link in the browser. A file saved on the phone cannot use the motion sensors.</p>
 
@@ -518,6 +557,10 @@ html, body {
       <div class="btn-row">
         <button class="btn" id="btn-open-settings" style="flex:1">GRAPHICS &amp; MOTION</button>
         <button class="btn" id="btn-open-controls" style="flex:1">HOW TO PLAY &amp; MOTION</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="btn-open-stats" style="flex:1">STATS</button>
+        <button class="btn" id="btn-open-about" style="flex:1">ABOUT</button>
       </div>
     </div>
   </div>
@@ -646,6 +689,8 @@ html, body {
       <button class="btn" id="btn-restart-level">RESTART LEVEL</button>
       <button class="btn" id="btn-pause-settings">GRAPHICS &amp; MOTION</button>
       <button class="btn" id="btn-pause-help">HOW TO PLAY &amp; MOTION GUIDE</button>
+      <button class="btn" id="btn-pause-stats">STATS</button>
+      <button class="btn" id="btn-pause-about">ABOUT</button>
       <button class="btn" id="btn-quit-title">MAIN MENU</button>
     </div>
   </div>
@@ -662,6 +707,12 @@ html, body {
       <div class="stat-box"><div class="num" id="res-time">0:00</div><div class="lbl">TIME</div></div>
       <div class="stat-box"><div class="num" id="res-hp">100%</div><div class="lbl">HEALTH</div></div>
     </div>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="num" id="res-acc">—</div><div class="lbl">ACCURACY</div></div>
+      <div class="stat-box"><div class="num" id="res-shots">0/0</div><div class="lbl">HITS / SHOTS</div></div>
+      <div class="stat-box"><div class="num" id="res-best">—</div><div class="lbl">BEST TIME</div></div>
+    </div>
+    <p class="subtitle" id="res-record" style="margin-top:0;"></p>
     <div class="btn-stack">
       <button class="btn primary" id="btn-res-primary">NEXT LEVEL</button>
       <button class="btn" id="btn-res-menu">MAIN MENU</button>
@@ -669,7 +720,53 @@ html, body {
   </div>
 </div>
 
+<!-- CAREER STATS -->
+<div id="screen-stats" class="overlay-screen hidden">
+  <div class="card">
+    <div class="brand-kicker">CAREER</div>
+    <h2 style="margin:4px 0 6px; font-size:22px;">Stats</h2>
+    <p class="subtitle" style="margin-bottom:8px;">Saved on this device. Best time and accuracy are from clears. Kills, shots, and play time include every attempt.</p>
+    <div class="stats-head">ALL-TIME</div>
+    <div class="stat-grid" id="stats-totals"></div>
+    <div class="stats-head">SECTORS</div>
+    <div id="stats-sectors"></div>
+    <div id="stats-confirm" class="hidden">
+      <p>This erases every saved record on this device. The game itself is unchanged.</p>
+      <div class="btn-row">
+        <button class="btn" id="btn-stats-erase" style="flex:1">ERASE STATS</button>
+        <button class="btn" id="btn-stats-cancel" style="flex:1">CANCEL</button>
+      </div>
+    </div>
+    <div class="btn-stack">
+      <button class="btn" id="btn-stats-reset">RESET STATS</button>
+      <button class="btn primary" id="btn-stats-back">BACK</button>
+    </div>
+  </div>
+</div>
+
+<!-- ABOUT -->
+<div id="screen-about" class="overlay-screen hidden">
+  <div class="card">
+    <div class="brand-kicker">ABOUT</div>
+    <h2 style="margin:4px 0 6px; font-size:22px;">Zoran's Shooter</h2>
+    <p id="about-version" class="version-tag">V2.9</p>
+    <p class="about-lead">A free five-sector shooter for phone and desktop. Phone motion needs the HTTPS page. Progress stats stay on this device.</p>
+    <p class="about-made">Made by Val, VA3FOD</p>
+    <div class="about-support">
+      <h3>Enjoying the game?</h3>
+      <p>Support the developer with an Interac e-Transfer to aschiuta@gmail.com.</p>
+      <div class="support-email-row">
+        <code id="about-email" class="support-email">aschiuta@gmail.com</code>
+        <button type="button" class="btn" id="about-copy">Copy email</button>
+      </div>
+      <p class="support-note">Tips are optional. The game stays free.</p>
+    </div>
+    <button class="btn primary" id="btn-about-back" style="width:100%;">BACK</button>
+  </div>
+</div>
+
 <script src="motion-controls.js"></script>
+<script src="stats-store.js"></script>
 <script>
 (() => {
   'use strict';
@@ -1328,7 +1425,10 @@ html, body {
      ========================================================= */
   const Motion = window.ZoranMotion;
   if (!Motion) throw new Error('Phone motion code failed to load (motion-controls.js).');
+  const StatsLib = window.ZoranStats;
+  if (!StatsLib) throw new Error('Stats code failed to load (stats-store.js).');
   const TUNE = Motion.DEFAULT_TUNING;
+  const career = StatsLib.createStatsStore(window.localStorage);
 
   const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 
@@ -1399,6 +1499,9 @@ html, body {
     imu: null,
 
     kills: 0,
+    shotsFired: 0,
+    shotsHit: 0,
+    runCommitted: false,
     totalEnemies: 0,
     elapsed: 0,
     introTimer: 0,
@@ -1702,6 +1805,9 @@ html, body {
     }
 
     state.kills = 0;
+    state.shotsFired = 0;
+    state.shotsHit = 0;
+    state.runCommitted = false;
     state.totalEnemies = state.enemies.length;
     state.elapsed = 0;
     state.introTimer = 4.2;
@@ -1888,11 +1994,15 @@ html, body {
     triggerFxLight(x, y + 0.5, z, 0xff6600, 5.5, 0.35);
     spawnParticles(x, y + 0.3, z, 0xf97316, 22, 8.0);
     spawnParticles(x, y + 0.4, z, 0xfacc15, 14, 6.0);
+    let struck = false;
 
     for (const e of state.enemies) {
       if (!e.alive) continue;
       const d = Math.hypot(e.x - x, e.z - z);
-      if (d < radius) damageEnemy(e, Math.round(maxDmg * (1 - d / radius)));
+      if (d < radius) {
+        damageEnemy(e, Math.round(maxDmg * (1 - d / radius)));
+        struck = true;
+      }
     }
     for (const b of state.barrels) {
       if (!b.alive) continue;
@@ -1901,6 +2011,7 @@ html, body {
     }
     const pd = Math.hypot(state.player.x - x, state.player.z - z);
     if (pd < radius) damagePlayer(Math.round(maxDmg * 0.45 * (1 - pd / radius)));
+    return struck;
   }
 
   function damageBarrel(b, dmg) {
@@ -1932,6 +2043,7 @@ html, body {
     if (w.ammo) p.ammo[w.ammo]--;
     p.fireCd = w.rate;
     p.recoil = w.id === 'shotgun' || w.id === 'launcher' ? 1.0 : 0.62;
+    state.shotsFired++;
     SFX.play(w.id);
 
     if (w.kind !== 'melee') {
@@ -1951,6 +2063,7 @@ html, body {
       state.levelGroup.add(rMesh);
       state.projectiles.push({
         fromPlayer: true,
+        scoreHit: true,
         mesh: rMesh,
         vx: forward.x * w.speed,
         vy: forward.y * w.speed,
@@ -1962,6 +2075,8 @@ html, body {
       updateHUD();
       return;
     }
+
+    let shotHit = false;
 
     const pellets = w.pellets || 1;
     const maxDist = w.range || 48;
@@ -2022,10 +2137,13 @@ html, body {
       const endPt = origin.clone().addScaledVector(dir, hitDist);
       if (w.kind === 'hitscan') spawnTracer(muzzleWorld, endPt, w.color);
 
-      if (hitEnemy) damageEnemy(hitEnemy, w.dmg);
-      else if (hitBarrel) damageBarrel(hitBarrel, w.dmg);
+      if (hitEnemy) {
+        damageEnemy(hitEnemy, w.dmg);
+        shotHit = true;
+      } else if (hitBarrel) damageBarrel(hitBarrel, w.dmg);
       else if (hitDist < maxDist) spawnParticles(endPt.x, endPt.y, endPt.z, 0xfde047, 3, 2.5);
     }
+    if (shotHit) state.shotsHit++;
     updateHUD();
   }
 
@@ -2468,8 +2586,10 @@ html, body {
       }
 
       if (hit) {
-        if (pr.fromPlayer && pr.splash) explodeAt(px, py, pz, pr.splash, pr.dmg);
-        else spawnParticles(px, py, pz, 0xf97316, 8, 4.0);
+        if (pr.fromPlayer && pr.splash) {
+          const struck = explodeAt(px, py, pz, pr.splash, pr.dmg);
+          if (struck && pr.scoreHit) state.shotsHit++;
+        } else spawnParticles(px, py, pz, 0xf97316, 8, 4.0);
         state.levelGroup.remove(pr.mesh);
         state.projectiles.splice(i, 1);
       }
@@ -2634,8 +2754,38 @@ html, body {
   }
 
   function hideAllScreens() {
-    ['screen-title', 'screen-settings', 'screen-controls', 'screen-pause', 'screen-result'].forEach(id => {
+    ['screen-title', 'screen-settings', 'screen-controls', 'screen-pause', 'screen-result', 'screen-stats', 'screen-about'].forEach(id => {
       document.getElementById(id).classList.add('hidden');
+    });
+  }
+
+  function formatPlayTime(seconds) {
+    const s = Math.max(0, Math.floor(seconds || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = String(s % 60).padStart(2, '0');
+    if (h > 0) return h + ':' + String(m).padStart(2, '0') + ':' + sec;
+    return m + ':' + sec;
+  }
+
+  function formatAccuracy(hit, fired) {
+    if (!fired) return '—';
+    return Math.round(100 * hit / fired) + '%';
+  }
+
+  function commitRun(cleared, died) {
+    if (state.runCommitted) return null;
+    state.runCommitted = true;
+    const diff = DIFFS[state.diffIdx] || DIFFS[1];
+    return career.record({
+      sector: state.levelIdx,
+      difficulty: diff.id,
+      cleared: !!cleared,
+      died: !!died,
+      time: state.elapsed,
+      kills: state.kills,
+      shotsFired: state.shotsFired,
+      shotsHit: state.shotsHit
     });
   }
 
@@ -2684,6 +2834,7 @@ html, body {
   }
 
   function showResult(won, campaignDone) {
+    const summary = commitRun(!!won, !won);
     state.mode = 'result';
     mouseDown = false;
     touchState.fire = false;
@@ -2702,6 +2853,16 @@ html, body {
     document.getElementById('res-kills').textContent = `${state.kills}/${state.totalEnemies}`;
     document.getElementById('res-time').textContent = `${mins}:${secs}`;
     document.getElementById('res-hp').textContent = `${Math.round(state.player.hp)}%`;
+    document.getElementById('res-acc').textContent = formatAccuracy(state.shotsHit, state.shotsFired);
+    document.getElementById('res-shots').textContent = `${state.shotsHit}/${state.shotsFired}`;
+    const diffId = (DIFFS[state.diffIdx] || DIFFS[1]).id;
+    const sector = career.snapshot().sectors[String(state.levelIdx)];
+    const best = sector && sector.bestTime ? sector.bestTime[diffId] : null;
+    document.getElementById('res-best').textContent = best == null ? '—' : formatPlayTime(best);
+    const note = document.getElementById('res-record');
+    if (won && summary && summary.bestTime) note.textContent = 'New best time on this difficulty.';
+    else if (won && best != null) note.textContent = 'Best time on this difficulty is ' + formatPlayTime(best) + '.';
+    else note.textContent = '';
 
     const pBtn = document.getElementById('btn-res-primary');
     if (won && campaignDone) {
@@ -2727,6 +2888,7 @@ html, body {
   }
 
   function returnToTitle() {
+    if (state.mode === 'playing' || state.mode === 'paused') commitRun(false, false);
     hideAllScreens();
     state.mode = 'title';
     document.getElementById('hud').classList.add('hidden');
@@ -2767,6 +2929,85 @@ html, body {
 
   let settingsReturn = 'title';
   let helpReturn = 'title';
+  let menuReturn = 'title';
+
+  function renderStats() {
+    const snap = career.snapshot();
+    const totals = snap.totals;
+    const boxes = [
+      [String(totals.levelsCompleted), 'LEVELS CLEARED'],
+      [String(totals.kills), 'KILLS'],
+      [totals.shotsHit + '/' + totals.shotsFired, 'HITS / SHOTS'],
+      [formatAccuracy(totals.shotsHit, totals.shotsFired), 'ACCURACY'],
+      [formatPlayTime(totals.playTime), 'PLAY TIME'],
+      [String(totals.deaths), 'DEATHS']
+    ];
+    const totalWrap = document.getElementById('stats-totals');
+    totalWrap.textContent = '';
+    boxes.forEach(function (box) {
+      const cell = document.createElement('div');
+      cell.className = 'stat-box';
+      const num = document.createElement('div');
+      num.className = 'num';
+      num.textContent = box[0];
+      const lbl = document.createElement('div');
+      lbl.className = 'lbl';
+      lbl.textContent = box[1];
+      cell.appendChild(num);
+      cell.appendChild(lbl);
+      totalWrap.appendChild(cell);
+    });
+
+    const sectors = document.getElementById('stats-sectors');
+    sectors.textContent = '';
+    LEVELS.forEach(function (level, index) {
+      const block = document.createElement('div');
+      block.className = 'sector-block';
+      const title = document.createElement('h3');
+      title.textContent = '0' + (index + 1) + '  ' + level.name;
+      block.appendChild(title);
+      const saved = snap.sectors[String(index)] || {};
+      DIFFS.forEach(function (diff) {
+        const line = document.createElement('div');
+        line.className = 'diff-line';
+        const name = document.createElement('span');
+        const done = saved.completed && saved.completed[diff.id];
+        name.textContent = diff.name + (done ? '  cleared' : '');
+        const detail = document.createElement('b');
+        const best = saved.bestTime && saved.bestTime[diff.id];
+        const kills = saved.bestKills && saved.bestKills[diff.id];
+        const acc = saved.bestAccuracy && saved.bestAccuracy[diff.id];
+        if (best == null && kills == null) detail.textContent = '—';
+        else {
+          const parts = [];
+          parts.push(best == null ? '—' : formatPlayTime(best));
+          parts.push((kills == null ? 0 : kills) + ' kills');
+          parts.push(acc == null ? '—' : Math.round(acc * 100) + '%');
+          detail.textContent = parts.join('  ·  ');
+        }
+        line.appendChild(name);
+        line.appendChild(detail);
+        block.appendChild(line);
+      });
+      sectors.appendChild(block);
+    });
+    document.getElementById('stats-confirm').classList.add('hidden');
+    document.getElementById('btn-stats-reset').classList.remove('hidden');
+  }
+
+  function openMenuPanel(id, from) {
+    menuReturn = from;
+    hideAllScreens();
+    if (id === 'screen-stats') renderStats();
+    document.getElementById(id).classList.remove('hidden');
+  }
+
+  function closeMenuPanel() {
+    hideAllScreens();
+    if (menuReturn === 'pause') document.getElementById('screen-pause').classList.remove('hidden');
+    else document.getElementById('screen-title').classList.remove('hidden');
+  }
+
   function openHelp(from) {
     helpReturn = from;
     hideAllScreens();
@@ -2780,6 +3021,62 @@ html, body {
     document.getElementById('screen-settings').classList.remove('hidden');
   });
   document.getElementById('btn-open-controls').addEventListener('click', () => openHelp('title'));
+  document.getElementById('btn-open-stats').addEventListener('click', () => openMenuPanel('screen-stats', 'title'));
+  document.getElementById('btn-open-about').addEventListener('click', () => openMenuPanel('screen-about', 'title'));
+  document.getElementById('btn-pause-stats').addEventListener('click', () => openMenuPanel('screen-stats', 'pause'));
+  document.getElementById('btn-pause-about').addEventListener('click', () => openMenuPanel('screen-about', 'pause'));
+  document.getElementById('btn-stats-back').addEventListener('click', closeMenuPanel);
+  document.getElementById('btn-about-back').addEventListener('click', closeMenuPanel);
+  document.getElementById('btn-stats-reset').addEventListener('click', () => {
+    document.getElementById('stats-confirm').classList.remove('hidden');
+    document.getElementById('btn-stats-reset').classList.add('hidden');
+  });
+  document.getElementById('btn-stats-cancel').addEventListener('click', () => {
+    document.getElementById('stats-confirm').classList.add('hidden');
+    document.getElementById('btn-stats-reset').classList.remove('hidden');
+  });
+  document.getElementById('btn-stats-erase').addEventListener('click', () => {
+    career.reset();
+    renderStats();
+  });
+  document.getElementById('about-copy').addEventListener('click', () => {
+    const email = 'aschiuta@gmail.com';
+    const btn = document.getElementById('about-copy');
+    let finished = false;
+    const markCopied = () => {
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = 'Copy email'; }, 1600);
+    };
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = email;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand && document.execCommand('copy');
+        if (ta.parentNode) ta.parentNode.removeChild(ta);
+        if (ok !== false) markCopied();
+      } catch (e) {}
+    };
+    const finish = (useFallback) => {
+      if (finished) return;
+      finished = true;
+      if (useFallback) fallback();
+      else markCopied();
+    };
+    try {
+      const proto = (window.location && window.location.protocol) || '';
+      if (proto !== 'file:' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(email).then(() => finish(false), () => finish(true));
+        setTimeout(() => finish(true), 500);
+        return;
+      }
+    } catch (e) {}
+    fallback();
+  });
   document.getElementById('btn-pause-help').addEventListener('click', () => openHelp('pause'));
   document.getElementById('btn-help').addEventListener('click', () => {
     if (state.mode === 'playing') pauseGame();
@@ -2944,6 +3241,8 @@ html, body {
   bindRangeLabel('opt-aim', 'lbl-aim', v => `Aim gain (${v.toFixed(1)})`);
   const verEl = document.getElementById('game-version');
   if (verEl) verEl.textContent = 'V' + Motion.VERSION;
+  const aboutVer = document.getElementById('about-version');
+  if (aboutVer) aboutVer.textContent = 'V' + Motion.VERSION;
   if (window.isSecureContext === false) {
     const warn = document.getElementById('https-warning');
     if (warn) warn.classList.remove('hidden');
