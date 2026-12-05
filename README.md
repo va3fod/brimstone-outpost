@@ -10,15 +10,15 @@ Use that https link (not a file opened from disk) if you want phone motion contr
 
 The previous path [zoran_shooter_modern.html](https://va3fod.github.io/brimstone-outpost/zoran_shooter_modern.html) still works; it is a small redirect to the same game. `index.html` is the only copy of the game.
 
-This V2.3 release is the current game on this site. It replaces the earlier Grok-built V1.1 game. Older versions remain in git history and in the [v2.2](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.2), [v2.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.1), [v1.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.1), and [v1.0](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.0) releases.
+This V2.4 release is the current game on this site. It replaces the earlier Grok-built V1.1 game. Older versions remain in git history and in the [v2.3](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.3), [v2.2](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.2), [v2.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.1), [v1.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.1), and [v1.0](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.0) releases.
 
 ## What's inside
 - Five sectors: **Outpost Gate, Coolant Works, The Foundry, Ashen Halls, Brimstone Core** (The Warlord).
 - Weapons: Pulse Blade, Pulse Sidearm, Scattergun, Rotary Cannon, Rocket Launcher.
 - Red, blue and yellow keycards; medkits, armor, ammo crates, and explosive canisters.
 - Graphics quality: Ultra (full lighting + fog), High (balanced 60 FPS), or Performance.
-- Phone motion (IMU) with cruise and inertia: push to accelerate and hold a cruise speed (a firmer or second push speeds you up further), pull to brake or reverse, and twist your wrist to turn. Tap **STOP** to halt immediately (this also restarts gyro calibration). The IMU bar shows speed (SPD) and turn rate (TRN). Haptic pulses confirm motion changes.
-- Virtual stick + drag look is available as a fallback under Graphics & Motion, where you can also tune turn sensitivity, the push/pull threshold, and **Earth-Gravity Horizon Lock** (on by default). Horizon lock keeps the 3D horizon level with the real ground in portrait or landscape, and the gyro applies an automatic zero-bias calibration so turning stays stable.
+- Phone motion (IMU) with cruise and inertia for forward/back: push to accelerate and hold a cruise speed (a firmer or second push speeds you up further), pull to brake or reverse. Turning is **direct body-rotation tracking** — turn your body and phone left or right, and the view follows immediately and stops when you stop (default **1.6×** amplification, so a 90° body turn is about 144° in-game; tunable from 1.0× to 3.0× under Graphics & Motion, with an Invert Turn Direction option). Tap **STOP** to halt immediately (this also restarts gyro calibration). The IMU bar shows speed (SPD) and turn rate (TRN). Haptic pulses confirm motion changes.
+- Virtual stick + drag look is available as a fallback under Graphics & Motion, where you can also tune body-turn amplification, the push/pull threshold, and **Earth-Gravity Horizon Lock** (on by default). Horizon lock keeps the 3D horizon level with the real ground in portrait or landscape, and the gyro applies an automatic zero-bias calibration so turning stays stable.
 - In-game **How to Play & Motion** guide (HELP).
 
 ## How to play
@@ -30,7 +30,7 @@ On a phone, tap **Deploy with Phone Motion (IMU)** on the title screen and allow
 | | Desktop | Phone (touch) | Phone (IMU motion) |
 |---|---|---|---|
 | Move | W A S D (Shift = sprint) | Left thumb joystick | Push to accelerate and cruise; pull to brake, then pull again to go backward |
-| Look / Aim | Mouse (click the 3D view to lock the cursor) or arrow keys | Drag on the right side | Wrist twist to turn; opposite twist cancels |
+| Look / Aim | Mouse (click the 3D view to lock the cursor) or arrow keys | Drag on the right side | Turn your body and phone left or right; turning stops when you stop (amplification is tunable in Settings) |
 | Fire | Click or Space | FIRE | FIRE |
 | Open doors / exit | E or F | USE | USE |
 | Switch weapon | 1–5 or mouse wheel | WPN | WPN |
