@@ -514,8 +514,8 @@ html, body {
       </select>
     </div>
     <div class="opt-row">
-      <span id="lbl-imu-sens">Body Turn Amplification (1.6x)</span>
-      <input type="range" id="opt-imu-sens" min="1.0" max="3.0" step="0.1" value="1.6">
+      <span id="lbl-imu-sens">Body Turn Amplification (3.0x)</span>
+      <input type="range" id="opt-imu-sens" min="1.0" max="6.0" step="0.2" value="3.0">
     </div>
     <div class="opt-row">
       <span>Invert Turn Direction</span>
@@ -571,7 +571,7 @@ html, body {
       <ul class="guide-list">
         <li><strong>Accelerate &amp; Cruise Forward:</strong> Push the phone forward away from you and stop. The character smoothly accelerates and <strong>maintains cruise speed</strong> with gentle physical inertia (a firmer push or second push speeds you up further).</li>
         <li><strong>Decelerate, Stop &amp; Reverse:</strong> Pull the phone toward you and stop to <strong>brake / decelerate</strong> down to a full stop. Pull again while stopped to cruise backward.</li>
-        <li><strong>Turn Your Body (Amplified 1:1.6):</strong> Hold the phone in front of you and simply <strong>turn your body and phone left or right</strong>. Your character tracks your body rotation directly and stops the instant you stop turning—amplified (default <strong>1.6&times;</strong>, so a 90&deg; body turn rotates ~144&deg; in-game, tunable from 1.0&times; to 3.0&times; in Settings).</li>
+        <li><strong>Turn Your Body (Amplified 3.0&times;):</strong> Hold the phone in front of you and <strong>turn your body and phone left or right</strong>. Your character tracks your body rotation directly and stops the instant you stop turning (default <strong>3.0&times;</strong> amplification, tunable from 1.0&times; to 6.0&times; in Settings).</li>
         <li><strong>Instant Stop &amp; Bottom Buttons:</strong> Tap <strong>STOP</strong> on the bottom IMU bar to halt all motion immediately. Only <strong>USE</strong>, <strong>WPN</strong>, and <strong>FIRE</strong> stay on screen. Tune sensitivity &amp; push threshold under <strong>Graphics &amp; Motion</strong>.</li>
       </ul>
     </div>
@@ -1288,7 +1288,7 @@ html, body {
     quality: 'high',
     mobileMode: 'imu', // 'imu' | 'stick'
     imuActive: false,
-    imuSens: 1.6,
+    imuSens: 3.0,
     imuThresh: 2.0,
     sens: 1.0,
     fov: 78,
@@ -1335,7 +1335,7 @@ html, body {
   class ImuFlightController {
     constructor(opts = {}) {
       this.pushThreshold = opts.pushThreshold ?? 2.0;      // m/s^2
-      this.turnSensitivity = opts.turnSensitivity ?? 1.6;  // body-turn amplification (1.6x => 90deg body -> 144deg view)
+      this.turnSensitivity = opts.turnSensitivity ?? 3.0;  // body-turn amplification (1.6x => 90deg body -> 144deg view)
       this.invertTurn = opts.invertTurn ?? false;
       this.yawDeadzoneDeg = opts.yawDeadzoneDeg ?? 1.8;    // deg/s noise floor
       this.linearDrag = opts.linearDrag ?? 0.14;           // gentle natural coasting decay
@@ -1411,10 +1411,10 @@ html, body {
         this.gScreenX = this.gScreenX * 0.84 + sx * 0.16;
         this.gScreenY = this.gScreenY * 0.84 + sy * 0.16;
         const planeMag = Math.hypot(this.gScreenX, this.gScreenY);
-        if (this.horizonLock && planeMag > 2.6) {
-          const rawRoll = -Math.atan2(this.gScreenX, this.gScreenY);
-          const blend = Math.min(1, (planeMag - 2.6) / 3.0);
-          this.targetRoll = Math.max(-0.85, Math.min(0.85, rawRoll * blend));
+        if (this.horizonLock && planeMag > 2.2) {
+          const rawRoll = Math.atan2(this.gScreenX, this.gScreenY);
+          const blend = Math.min(1, (planeMag - 2.2) / 2.5);
+          this.targetRoll = rawRoll * blend;
         } else {
           this.targetRoll = 0;
         }
@@ -1518,8 +1518,11 @@ html, body {
       if (Math.abs(this.yawRate) < 0.02) this.yawRate = 0;
 
       const rollTarget = this.horizonLock ? this.targetRoll : 0;
-      const rollAlpha = 1 - Math.exp(-dt * 10.0);
-      this.roll += (rollTarget - this.roll) * rollAlpha;
+      let rollDiff = rollTarget - this.roll;
+      while (rollDiff > Math.PI) rollDiff -= Math.PI * 2;
+      while (rollDiff < -Math.PI) rollDiff += Math.PI * 2;
+      const rollAlpha = 1 - Math.exp(-dt * 14.0);
+      this.roll += rollDiff * rollAlpha;
       return { velF: this.velF, deltaYaw, yawRate: this.yawRate, roll: this.roll };
     }
   }
@@ -2867,7 +2870,7 @@ html, body {
   document.getElementById('btn-close-settings').addEventListener('click', () => {
     state.quality = document.getElementById('opt-quality').value;
     state.mobileMode = document.getElementById('opt-mobile-mode').value;
-    state.imuSens = parseFloat(document.getElementById('opt-imu-sens').value) || 1.2;
+    state.imuSens = parseFloat(document.getElementById('opt-imu-sens').value) || 3.0;
     state.imuThresh = parseFloat(document.getElementById('opt-imu-thresh').value) || 2.0;
     state.imu.turnSensitivity = state.imuSens;
     state.imu.pushThreshold = state.imuThresh;
