@@ -514,12 +514,20 @@ html, body {
       </select>
     </div>
     <div class="opt-row">
-      <span id="lbl-imu-sens">Body Turn Amplification (3.0x)</span>
-      <input type="range" id="opt-imu-sens" min="1.0" max="6.0" step="0.2" value="3.0">
+      <span id="lbl-imu-sens">Body Turn Amplification (4.5x)</span>
+      <input type="range" id="opt-imu-sens" min="1.0" max="12.0" step="0.5" value="4.5">
     </div>
     <div class="opt-row">
       <span>Invert Turn Direction</span>
       <input type="checkbox" id="opt-imu-invert" style="width:18px; height:18px;">
+    </div>
+    <div class="opt-row">
+      <span>Pitch-Tilt Crosshair Aim (Up/Down)</span>
+      <input type="checkbox" id="opt-pitch-aim" checked style="width:18px; height:18px;">
+    </div>
+    <div class="opt-row">
+      <span>Invert Pitch Aim</span>
+      <input type="checkbox" id="opt-pitch-invert" style="width:18px; height:18px;">
     </div>
     <div class="opt-row">
       <span>Push / Pull Threshold (m/s&sup2;)</span>
@@ -528,6 +536,10 @@ html, body {
     <div class="opt-row">
       <span>Earth-Gravity Horizon Lock</span>
       <input type="checkbox" id="opt-horizon-lock" checked style="width:18px; height:18px;">
+    </div>
+    <div class="opt-row">
+      <span>Invert Horizon Roll</span>
+      <input type="checkbox" id="opt-horizon-invert" style="width:18px; height:18px;">
     </div>
     <div class="opt-row">
       <span>Mouse / Touch Look Sensitivity</span>
@@ -571,7 +583,8 @@ html, body {
       <ul class="guide-list">
         <li><strong>Accelerate &amp; Cruise Forward:</strong> Push the phone forward away from you and stop. The character smoothly accelerates and <strong>maintains cruise speed</strong> with gentle physical inertia (a firmer push or second push speeds you up further).</li>
         <li><strong>Decelerate, Stop &amp; Reverse:</strong> Pull the phone toward you and stop to <strong>brake / decelerate</strong> down to a full stop. Pull again while stopped to cruise backward.</li>
-        <li><strong>Turn Your Body (Amplified 3.0&times;):</strong> Hold the phone in front of you and <strong>turn your body and phone left or right</strong>. Your character tracks your body rotation directly and stops the instant you stop turning (default <strong>3.0&times;</strong> amplification, tunable from 1.0&times; to 6.0&times; in Settings).</li>
+        <li><strong>Turn Your Body (Amplified 4.5&times;):</strong> Hold the phone in front of you and <strong>turn your body and phone left or right</strong>. Pure gyro rotational speed is amplified (default <strong>4.5&times;</strong>, tunable up to <strong>12&times;</strong> in Settings) and stops the instant you stop turning.</li>
+        <li><strong>Aim Up / Down (Pitch Tilt):</strong> Tilt the phone gently forward or back (pitch-wise) to move your crosshair up and down to line up shots. Tap <strong>STOP</strong> anytime to re-zero your comfortable holding angle.</li>
         <li><strong>Instant Stop &amp; Bottom Buttons:</strong> Tap <strong>STOP</strong> on the bottom IMU bar to halt all motion immediately. Only <strong>USE</strong>, <strong>WPN</strong>, and <strong>FIRE</strong> stay on screen. Tune sensitivity &amp; push threshold under <strong>Graphics &amp; Motion</strong>.</li>
       </ul>
     </div>
@@ -1288,7 +1301,7 @@ html, body {
     quality: 'high',
     mobileMode: 'imu', // 'imu' | 'stick'
     imuActive: false,
-    imuSens: 3.0,
+    imuSens: 4.5,
     imuThresh: 2.0,
     sens: 1.0,
     fov: 78,
@@ -1335,11 +1348,15 @@ html, body {
   class ImuFlightController {
     constructor(opts = {}) {
       this.pushThreshold = opts.pushThreshold ?? 2.0;      // m/s^2
-      this.turnSensitivity = opts.turnSensitivity ?? 3.0;  // body-turn amplification (1.6x => 90deg body -> 144deg view)
+      this.turnSensitivity = opts.turnSensitivity ?? 4.5;  // pure gyro rotational speed amplification
       this.invertTurn = opts.invertTurn ?? false;
-      this.yawDeadzoneDeg = opts.yawDeadzoneDeg ?? 1.8;    // deg/s noise floor
+      this.yawDeadzoneDeg = opts.yawDeadzoneDeg ?? 0.5;    // deg/s noise floor
       this.linearDrag = opts.linearDrag ?? 0.14;           // gentle natural coasting decay
       this.horizonLock = opts.horizonLock ?? true;         // align camera horizon to Earth gravity
+      this.invertHorizon = opts.invertHorizon ?? false;    // optional 1-tap roll flip
+      this.pitchAim = opts.pitchAim ?? true;               // tilt phone forward/back to aim crosshair up/down
+      this.invertPitch = opts.invertPitch ?? false;
+      this.pitchAmplification = opts.pitchAmplification ?? 1.5;
       this.onHaptic = opts.onHaptic || (() => {});
       this.reset();
     }
@@ -1352,8 +1369,12 @@ html, body {
       this.lastGyroMs = null;
       this.targetRoll = 0;
       this.roll = 0;
+      this.targetPitch = 0;
+      this.pitch = 0;
+      this.neutralPitch = null;
       this.gScreenX = 0;
       this.gScreenY = 9.81;
+      this.gScreenZ = 0;
       this.gyroBiasDeg = 0;
       this.biasSamples = 0;
       this.biasAccum = 0;
@@ -1373,9 +1394,11 @@ html, body {
       this.pendingYawRad = 0;
       this.lastGyroMs = null;
       this.thrustDir = 0;
-      // Re-trigger quick gyro zero-bias calibration
+      // Re-trigger quick gyro zero-bias & neutral pitch calibration
       this.biasSamples = 0;
       this.biasAccum = 0;
+      this.neutralPitch = null;
+      this.targetPitch = 0;
     }
 
     feedSample(sample, nowMs) {
@@ -1408,15 +1431,34 @@ html, body {
         else if (ang === 270) { sx = ag.y; sy = -ag.x; }
         else if (ang === 180) { sx = -ag.x; sy = -ag.y; }
 
-        this.gScreenX = this.gScreenX * 0.84 + sx * 0.16;
-        this.gScreenY = this.gScreenY * 0.84 + sy * 0.16;
+        if (this.neutralPitch === null) {
+          this.gScreenX = sx; this.gScreenY = sy; this.gScreenZ = ag.z;
+        } else {
+          this.gScreenX = this.gScreenX * 0.82 + sx * 0.18;
+          this.gScreenY = this.gScreenY * 0.82 + sy * 0.18;
+          this.gScreenZ = this.gScreenZ * 0.82 + ag.z * 0.18;
+        }
+
+        // 2a. Earth-Gravity Horizon Roll (opposite to phone tilt so 3D floor stays Earth-level)
         const planeMag = Math.hypot(this.gScreenX, this.gScreenY);
         if (this.horizonLock && planeMag > 2.2) {
-          const rawRoll = Math.atan2(this.gScreenX, this.gScreenY);
+          const hSign = this.invertHorizon ? 1 : -1;
+          const rawRoll = hSign * Math.atan2(this.gScreenX, Math.abs(this.gScreenY) + 0.001);
           const blend = Math.min(1, (planeMag - 2.2) / 2.5);
           this.targetRoll = rawRoll * blend;
         } else {
           this.targetRoll = 0;
+        }
+
+        // 2b. Pitch-Tilt Crosshair Aiming (tilt top of phone back/forward -> crosshair moves up/down)
+        if (this.pitchAim) {
+          const rawPitch = Math.atan2(this.gScreenZ, Math.max(0.5, planeMag));
+          if (this.neutralPitch === null) this.neutralPitch = rawPitch;
+          const pSign = this.invertPitch ? -1 : 1;
+          const relPitch = pSign * (rawPitch - this.neutralPitch) * this.pitchAmplification;
+          this.targetPitch = Math.max(-0.55, Math.min(0.55, relPitch));
+        } else {
+          this.targetPitch = 0;
         }
       }
 
@@ -1523,7 +1565,9 @@ html, body {
       while (rollDiff < -Math.PI) rollDiff += Math.PI * 2;
       const rollAlpha = 1 - Math.exp(-dt * 14.0);
       this.roll += rollDiff * rollAlpha;
-      return { velF: this.velF, deltaYaw, yawRate: this.yawRate, roll: this.roll };
+      const pitchTarget = this.pitchAim ? this.targetPitch : 0;
+      this.pitch += (pitchTarget - this.pitch) * (1 - Math.exp(-dt * 10.0));
+      return { velF: this.velF, deltaYaw, yawRate: this.yawRate, roll: this.roll, pitch: this.pitch };
     }
   }
   /* --- IMU_CONTROLLER_END --- */
@@ -2312,6 +2356,7 @@ html, body {
     } else {
       const motion = state.imu.step(dt);
       p.yaw += motion.deltaYaw;
+      if (state.imu.pitchAim) p.pitch = motion.pitch;
       fIn += motion.velF;
       // Update live IMU telemetry pill (SPD + TRN + thrust bar)
       const bar = document.getElementById('imu-bar');
@@ -2870,12 +2915,15 @@ html, body {
   document.getElementById('btn-close-settings').addEventListener('click', () => {
     state.quality = document.getElementById('opt-quality').value;
     state.mobileMode = document.getElementById('opt-mobile-mode').value;
-    state.imuSens = parseFloat(document.getElementById('opt-imu-sens').value) || 3.0;
+    state.imuSens = parseFloat(document.getElementById('opt-imu-sens').value) || 4.5;
     state.imuThresh = parseFloat(document.getElementById('opt-imu-thresh').value) || 2.0;
     state.imu.turnSensitivity = state.imuSens;
     state.imu.pushThreshold = state.imuThresh;
     state.imu.invertTurn = document.getElementById('opt-imu-invert').checked;
+    state.imu.pitchAim = document.getElementById('opt-pitch-aim').checked;
+    state.imu.invertPitch = document.getElementById('opt-pitch-invert').checked;
     state.imu.horizonLock = document.getElementById('opt-horizon-lock').checked;
+    state.imu.invertHorizon = document.getElementById('opt-horizon-invert').checked;
     state.sens = parseFloat(document.getElementById('opt-sens').value) || 1.0;
     state.fov = parseInt(document.getElementById('opt-fov').value, 10) || 78;
     SFX.setEnabled(document.getElementById('opt-sfx').checked);
