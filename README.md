@@ -10,15 +10,15 @@ Use that https link (not a file opened from disk) if you want phone motion contr
 
 The previous path [zoran_shooter_modern.html](https://va3fod.github.io/brimstone-outpost/zoran_shooter_modern.html) still works; it is a small redirect to the same game. `index.html` is the only copy of the game.
 
-This V2.6 release is the current game on this site. It replaces the earlier Grok-built V1.1 game. Older versions remain in git history and in the [v2.5](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.5), [v2.4](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.4), [v2.3](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.3), [v2.2](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.2), [v2.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.1), [v1.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.1), and [v1.0](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.0) releases.
+This V2.7 release is the current game on this site. It replaces the earlier Grok-built V1.1 game. Older versions remain in git history and in the [v2.6](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.6), [v2.5](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.5), [v2.4](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.4), [v2.3](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.3), [v2.2](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.2), [v2.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v2.1), [v1.1](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.1), and [v1.0](https://github.com/va3fod/brimstone-outpost/releases/tag/v1.0) releases.
 
 ## What's inside
 - Five sectors: **Outpost Gate, Coolant Works, The Foundry, Ashen Halls, Brimstone Core** (The Warlord).
 - Weapons: Pulse Blade, Pulse Sidearm, Scattergun, Rotary Cannon, Rocket Launcher.
 - Red, blue and yellow keycards; medkits, armor, ammo crates, and explosive canisters.
 - Graphics quality: Ultra (full lighting + fog), High (balanced 60 FPS), or Performance.
-- Phone motion (IMU) with cruise and inertia for forward/back: push to accelerate and hold a cruise speed (a firmer or second push speeds you up further), pull to brake or reverse. Turning is **direct body-rotation tracking** — turn your body and phone left or right, and the view follows immediately and stops when you stop (default **4.5×** amplification, tunable from 1.0× to 12.0× under Graphics & Motion, with an Invert Turn Direction option). **Pitch-Tilt Crosshair Aim** (on by default) tilts the phone forward or back to aim up and down; STOP re-zeros the comfortable holding angle. Invert Pitch Aim and Invert Horizon Roll are also in Settings. Tap **STOP** to halt immediately (this also restarts gyro calibration). The IMU bar shows speed (SPD) and turn rate (TRN). Haptic pulses confirm motion changes.
-- Virtual stick + drag look is available as a fallback under Graphics & Motion, where you can also tune body-turn amplification, the push/pull threshold, and **Earth-Gravity Horizon Lock** (on by default). Horizon lock keeps the 3D horizon level with the real ground in portrait or landscape, and the gyro applies an automatic zero-bias calibration so turning stays stable.
+- Phone motion (V2.7): a quick push of the phone away from you, then a stop, sends you forward. A pull toward you, then a stop, sends you straight backward. Speed coasts and friction stops you; a harder jolt is faster, and another jolt adds speed. The stop at the end of a push is not a backward command. Turning is your real body rotation about the vertical (default **3×**, tunable). Tilting the top of the phone aims up and down from the grip captured at the start or when you tap **CAL**. The floor stays level with the real floor in any roll, including past sideways. **STOP** kills speed. **DBG** shows live sensor numbers. Gyro bias keeps learning while the phone is still, so the view does not drift.
+- Virtual stick + drag look is still the fallback under Graphics & Motion. The motion settings are jolt sensitivity, max speed, glide time, turn gain, and aim gain.
 - In-game **How to Play & Motion** guide (HELP).
 
 ## How to play
@@ -29,16 +29,20 @@ On a phone, tap **Deploy with Phone Motion (IMU)** on the title screen and allow
 ## Controls
 | | Desktop | Phone (touch) | Phone (IMU motion) |
 |---|---|---|---|
-| Move | W A S D (Shift = sprint) | Left thumb joystick | Push to accelerate and cruise; pull to brake, then pull again to go backward |
-| Look / Aim | Mouse (click the 3D view to lock the cursor) or arrow keys | Drag on the right side | Turn your body and phone left or right; tilt the phone to aim up and down (amplification is tunable in Settings) |
+| Move | W A S D (Shift = sprint) | Left thumb joystick | Push away and stop to go forward (you coast, then slow down). Pull toward you and stop to go backward. A harder push is faster |
+| Look / Aim | Mouse (click the 3D view to lock the cursor) or arrow keys | Drag on the right side | Turn your body left or right. Tilt the top of the phone to aim up and down. CAL re-centers that grip |
 | Fire | Click or Space | FIRE | FIRE |
 | Open doors / exit | E or F | USE | USE |
 | Switch weapon | 1–5 or mouse wheel | WPN | WPN |
 | Minimap | M | MAP | MAP |
 | Pause | P or Esc | Pause | Pause |
 | Halt motion | — | — | STOP |
+| Re-center aim | — | — | CAL |
+| Sensor numbers | — | — | DBG |
 | Help | — | HELP | HELP |
 
 The repository keeps its original name (`brimstone-outpost`) so the play link stays the same.
 
 Made by Val, VA3FOD
+
+Phone-motion math is in [`motion-controls.js`](motion-controls.js). `node --test test/motion-controls.test.js` replays synthetic sensor traces (push, pull, stop-phase, yaw, roll, pitch).
