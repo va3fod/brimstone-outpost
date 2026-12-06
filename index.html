@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Zoran's Shooter: Modern Edition V3.0</title>
+<title>Zoran's Shooter: Modern Edition V3.1</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
 :root {
@@ -240,6 +240,23 @@ html, body {
 #t-use { left: 20px; bottom: 118px; width: 72px; height: 72px; background: rgba(14,165,233,0.42); border-color: #7dd3fc; }
 #t-nextw { left: 104px; bottom: 124px; width: 58px; height: 58px; font-size: 11px; }
 
+/* Optional forward/back. Small, and only when the setting is on. */
+#move-pad {
+  position: fixed; z-index: 16; pointer-events: none;
+  left: 16px;
+  bottom: calc(206px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 6px;
+}
+#move-pad.hidden { display: none; }
+.move-btn {
+  pointer-events: auto; touch-action: none;
+  width: 54px; height: 34px; border-radius: 9px;
+  border: 1px solid rgba(125, 211, 252, 0.7);
+  background: rgba(8, 15, 28, 0.82); color: #e0f2fe;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.3px;
+}
+.move-btn:active { transform: scale(0.96); background: rgba(14, 165, 233, 0.45); }
+
 /* Motion readout. Collapsed to a small pill so it stays off the crosshair.
    Portrait sits in the gap between WPN and FIRE. Landscape sits on the bottom edge. */
 #imu-dock {
@@ -298,6 +315,16 @@ html, body {
   font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: #e2e8f0; pointer-events: none; white-space: pre-wrap;
 }
+#sensor-debug pre {
+  margin: 0; font: inherit; white-space: pre-wrap;
+}
+#btn-sensor-log {
+  pointer-events: auto; display: block; width: 100%;
+  margin: 0 0 6px; padding: 4px 6px; border-radius: 8px;
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  background: rgba(14, 165, 233, 0.22); color: #e0f2fe;
+  font: 700 10px/1.2 inherit; cursor: pointer;
+}
 @media (orientation: landscape) {
   /* Sit just above the weapon strip, still below FIRE / USE and the crosshair. */
   #imu-dock, #imu-dock.collapsed {
@@ -309,8 +336,36 @@ html, body {
     top: 8px;
     left: 168px;
     width: min(200px, calc(50vw - 230px));
-    max-height: 128px;
+    max-height: 148px;
   }
+  #move-pad {
+    left: 178px;
+    bottom: calc(112px + env(safe-area-inset-bottom));
+    flex-direction: row;
+  }
+}
+#cal-hint, #recal-prompt {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  z-index: 18; pointer-events: none; text-align: center;
+}
+#cal-hint {
+  top: calc(68px + env(safe-area-inset-top));
+  background: rgba(8, 15, 28, 0.9);
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  color: #e0f2fe; border-radius: 999px;
+  padding: 6px 12px; font-size: 12px; font-weight: 800;
+}
+#recal-prompt {
+  top: calc(210px + env(safe-area-inset-top));
+  width: min(320px, calc(100vw - 32px));
+  background: rgba(8, 15, 28, 0.94);
+  border: 1px solid rgba(251, 191, 36, 0.75);
+  color: #fef3c7; border-radius: 14px;
+  padding: 10px 14px; font-size: 13px; font-weight: 700; line-height: 1.35;
+}
+#recal-prompt strong { display: block; font-size: 14px; margin-bottom: 2px; }
+@media (orientation: landscape) {
+  #recal-prompt { top: calc(58px + env(safe-area-inset-top)); }
 }
 .version-tag {
   display: inline-block; margin: 2px 0 0;
@@ -487,7 +542,7 @@ html, body {
   <div id="intro-desc">The relay outpost went silent at dawn.</div>
 </div>
 
-<div id="interact-prompt" class="hidden">Press [E] to Interact</div>
+<div id="interact-prompt" class="hidden">Press [Space] to Interact</div>
 <div id="toast"></div>
 
 <div id="hud" class="hidden">
@@ -552,20 +607,33 @@ html, body {
     <span id="imu-trn-txt">TRN +0°</span>
     <button type="button" id="btn-imu-zero">STOP</button>
     <button type="button" id="btn-imu-cal">CAL</button>
+    <button type="button" id="btn-imu-recenter">CTR</button>
     <button type="button" id="btn-imu-debug">DBG</button>
     <button type="button" id="btn-motion-toggle" aria-expanded="false">MOTION</button>
   </div>
 </div>
-<div id="sensor-debug" class="hidden"></div>
+<div id="sensor-debug" class="hidden">
+  <button type="button" id="btn-sensor-log">Copy sensor log</button>
+  <pre id="sensor-debug-text"></pre>
+</div>
+<div id="move-pad" class="hidden">
+  <button type="button" class="move-btn" id="move-fwd">FWD</button>
+  <button type="button" class="move-btn" id="move-back">BACK</button>
+</div>
+<div id="cal-hint" class="hidden">Hold still for a moment</div>
+<div id="recal-prompt" class="hidden">
+  <strong>Hold still to recalibrate</strong>
+  <span>The view was drifting. Keep the phone steady and it will resume.</span>
+</div>
 
 <!-- TITLE SCREEN -->
 <div id="screen-title" class="overlay-screen">
   <div class="card">
     <div class="brand-kicker">WEBGL 3D PBR</div>
     <h1 class="title-logo">ZORAN'S SHOOTER</h1>
-    <div id="game-version" class="version-tag">V3.0</div>
+    <div id="game-version" class="version-tag">V3.1</div>
     <p class="credit-line">Created from Val's ideas (VA3FOD) · built with Gemini and Grok Bot</p>
-    <p class="subtitle">5-sector 3D first-person shooter. On a phone: push the phone away and stop to go forward, pull it in and stop to go backward, turn your body to turn, and tilt to aim. On a computer: keyboard and mouse.</p>
+    <p class="subtitle">5-sector 3D first-person shooter. On a phone: push the phone away and stop to go forward, pull it in and stop to go backward, turn your body to turn, and tilt to aim. On a computer: mouse to look, left click to fire, right click to move forward, WASD to move, Space to use.</p>
     <p id="https-warning" class="https-warning hidden">Phone motion needs a secure page (HTTPS). Open the GitHub Pages link in the browser. A file saved on the phone cannot use the motion sensors.</p>
 
     <div style="text-align:left; font-size:11px; font-weight:800; color:var(--accent); letter-spacing:1px; margin-top:6px;">DIFFICULTY</div>
@@ -639,6 +707,11 @@ html, body {
       <input type="checkbox" id="opt-invert-pitch" style="width:18px; height:18px;">
     </div>
     <div class="opt-row">
+      <span>On-screen move buttons</span>
+      <input type="checkbox" id="opt-move-buttons" style="width:18px; height:18px;">
+    </div>
+    <p class="motion-hint">Off unless you turn it on. Two small forward and back buttons. Turning and aiming stay on the motion sensors.</p>
+    <div class="opt-row">
       <span>Sensor debug overlay</span>
       <input type="checkbox" id="opt-sensor-debug" style="width:18px; height:18px;">
     </div>
@@ -675,7 +748,7 @@ html, body {
       <ul class="guide-list">
         <li>Explore all <strong>5 sectors</strong>, eliminate hostiles, and collect <strong>Red, Blue, or Yellow Keycards</strong> to unlock matching blast doors.</li>
         <li>Grab glowing <strong>Medkits, Armor, Ammo Crates, and Weapons</strong> (Scattergun, Rotary Cannon, Rocket Launcher). Shoot red canisters for splash explosions.</li>
-        <li>Reach the spinning blue <strong>Extraction Portal</strong> and press <strong>USE / E</strong> to advance (in Sector 5, defeat <strong>The Warlord</strong> first to unseal it).</li>
+        <li>Reach the spinning blue <strong>Extraction Portal</strong> and press <strong>USE / Space</strong> to advance (in Sector 5, defeat <strong>The Warlord</strong> first to unseal it).</li>
       </ul>
     </div>
 
@@ -688,7 +761,9 @@ html, body {
         <li><strong>Turn:</strong> Turn your whole body left or right. Your real rotation about the vertical, times the turn gain (default <strong>3×</strong>), becomes the view. When you stop turning, the view stops. It does not coast or drift.</li>
         <li><strong>Aim:</strong> Tilt the top of the phone toward you to aim up, and away from you to aim down, relative to the grip captured at the start. Tap <strong>CAL</strong> if you change how you hold it. <strong>Invert aim</strong> flips that from this default.</li>
         <li><strong>Level floor:</strong> Roll the phone to portrait, landscape, or anywhere between. The rendered floor stays level with the real floor.</li>
-        <li><strong>MOTION</strong> is a small button near the bottom of the screen. It starts closed so the speed readout stays off the crosshair. Tap it for the speed bar, turn readout, <strong>STOP</strong>, <strong>CAL</strong>, and <strong>DBG</strong>. Tap <strong>HIDE</strong> to close it. The game remembers which you picked. <strong>STOP</strong> kills your speed immediately. <strong>DBG</strong> shows the live sensor numbers (screen-normal acceleration, jolts, turn rate, roll, and pitch) in a corner, away from the center. <strong>FIRE</strong>, <strong>USE</strong>, and <strong>WPN</strong> stay on screen.</li>
+        <li><strong>MOTION</strong> is a small button near the bottom of the screen. It starts closed so the speed readout stays off the crosshair. Tap it for the speed bar, turn readout, <strong>STOP</strong>, <strong>CAL</strong>, <strong>CTR</strong>, and <strong>DBG</strong>. Tap <strong>HIDE</strong> to close it. The game remembers which you picked. <strong>STOP</strong> kills your speed immediately. <strong>CTR</strong>, or a double-tap on <strong>MOTION</strong>, recenters heading without changing your aim. <strong>DBG</strong> shows the live sensor numbers, the estimated bias, and whether the view is drifting, in a corner away from the center. <strong>Copy sensor log</strong> puts the last 10 seconds on the clipboard. <strong>FIRE</strong>, <strong>USE</strong>, and <strong>WPN</strong> stay on screen.</li>
+        <li>Deploy asks you to <strong>hold still for about a second</strong> so the phone can learn its gyro bias. If the view starts turning on its own, the game recalibrates. If that is not enough, it pauses on <strong>Hold still to recalibrate</strong> until the phone is steady.</li>
+        <li><strong>On-screen move buttons</strong> are off unless you enable them in Graphics &amp; Motion. They are a small forward and a small back. Turning and aiming stay on the sensors.</li>
         <li>On a computer, <strong>DEPLOY</strong> uses the keyboard and mouse. If a phone blocks motion sensors, the game explains how to allow them and offers <strong>Retry</strong>.</li>
       </ul>
     </div>
@@ -697,8 +772,10 @@ html, body {
       <h3>3. Desktop Controls</h3>
       <div class="controls-grid" style="margin:6px 0 0;">
         <div class="ctrl-item"><span>Move / Sprint</span><span class="kbd">W A S D + Shift</span></div>
-        <div class="ctrl-item"><span>Look / Fire</span><span class="kbd">Mouse / Click / Space</span></div>
-        <div class="ctrl-item"><span>Doors / Portal</span><span class="kbd">E / F</span></div>
+        <div class="ctrl-item"><span>Move forward</span><span class="kbd">Right click (hold)</span></div>
+        <div class="ctrl-item"><span>Look</span><span class="kbd">Mouse</span></div>
+        <div class="ctrl-item"><span>Fire</span><span class="kbd">Left click (hold)</span></div>
+        <div class="ctrl-item"><span>Doors / Portal</span><span class="kbd">Space</span></div>
         <div class="ctrl-item"><span>Weapons / Map</span><span class="kbd">1-5 / Wheel / M</span></div>
       </div>
     </div>
@@ -777,7 +854,7 @@ html, body {
   <div class="card">
     <div class="brand-kicker">ABOUT</div>
     <h2 style="margin:4px 0 6px; font-size:22px;">Zoran's Shooter</h2>
-    <p id="about-version" class="version-tag">V3.0</p>
+    <p id="about-version" class="version-tag">V3.1</p>
     <p class="about-lead">A free five-sector shooter for phone and desktop. Phone motion needs the HTTPS page. Progress stats stay on this device.</p>
     <p class="about-made">Made by Val, VA3FOD</p>
     <div class="about-support">
@@ -794,6 +871,7 @@ html, body {
 </div>
 
 <script src="motion-controls.js"></script>
+<script src="desktop-input.js"></script>
 <script src="stats-store.js"></script>
 <script>
 (() => {
@@ -1453,6 +1531,8 @@ html, body {
      ========================================================= */
   const Motion = window.ZoranMotion;
   if (!Motion) throw new Error('Phone motion code failed to load (motion-controls.js).');
+  const Input = window.ZoranInput;
+  if (!Input) throw new Error('Desktop input code failed to load (desktop-input.js).');
   const StatsLib = window.ZoranStats;
   if (!StatsLib) throw new Error('Stats code failed to load (stats-store.js).');
   const TUNE = Motion.DEFAULT_TUNING;
@@ -1497,6 +1577,8 @@ html, body {
     sens: savedSettings.sens != null ? savedSettings.sens : 1.0,
     fov: savedSettings.fov != null ? savedSettings.fov : 78,
     showTouch: typeof savedSettings.showTouch === 'boolean' ? savedSettings.showTouch : isTouchDevice,
+    showMoveButtons: !!savedSettings.showMoveButtons,
+    wheelAt: null,
     showMinimap: true,
 
     grid: [],
@@ -1556,7 +1638,7 @@ html, body {
 
   let imuListenerBound = false;
   function handleDeviceMotion(e) {
-    if (!state.imuActive || state.mode !== 'playing') return;
+    if (!state.imuActive || (state.mode !== 'playing' && state.mode !== 'recal')) return;
     state.imu.feedSample(e, performance.now());
   }
 
@@ -1665,8 +1747,8 @@ html, body {
   }
 
   function updateSensorDebug(d) {
-    const el = document.getElementById('sensor-debug');
-    if (!el || !state.showSensorDebug || el.classList.contains('hidden') || !d) return;
+    const el = document.getElementById('sensor-debug-text');
+    if (!el || !state.showSensorDebug || !d) return;
     const dir = d.aN <= -0.4 ? 'away' : d.aN >= 0.4 ? 'toward' : 'quiet';
     const phase = d.joltPhase === 'surge'
       ? (d.joltDir > 0 ? 'pushing' : 'pulling')
@@ -1675,6 +1757,9 @@ html, body {
       ? 'none'
       : `${d.lastJolt} ${d.lastImpulse >= 0 ? '+' : ''}${d.lastImpulse.toFixed(2)}`;
     const sign = (n) => (n >= 0 ? '+' : '');
+    const bx = finiteNum(d.biasX);
+    const by = finiteNum(d.biasY);
+    const bz = finiteNum(d.biasZ);
     el.textContent =
       `SENSOR  ${d.platform}  screen ${Math.round(d.screenAngle)}°\n` +
       `aN ${sign(d.aN)}${d.aN.toFixed(1)} m/s²  ${dir}\n` +
@@ -1683,7 +1768,12 @@ html, body {
       `yaw ${sign(d.yawBodyDeg)}${d.yawBodyDeg.toFixed(0)}°/s body → ${sign(d.yawGameDeg)}${d.yawGameDeg.toFixed(0)}°/s\n` +
       `roll ${sign(d.rollDeg)}${d.rollDeg.toFixed(0)}°   pitch ${sign(d.pitchDeg)}${d.pitchDeg.toFixed(0)}°\n` +
       `aim ${sign(d.aimDeg)}${d.aimDeg.toFixed(0)}°   neutral ${sign(d.neutralDeg)}${d.neutralDeg.toFixed(0)}°\n` +
-      `bias ${d.biasDeg.toFixed(2)}°/s`;
+      `bias ${sign(bx)}${bx.toFixed(2)} ${sign(by)}${by.toFixed(2)} ${sign(bz)}${bz.toFixed(2)} °/s\n` +
+      `drift ${d.drift || 'ok'}  ${d.convention || ''}`;
+  }
+
+  function finiteNum(n) {
+    return typeof n === 'number' && Number.isFinite(n) ? n : 0;
   }
 
   function syncMobileControlLayout() {
@@ -1693,6 +1783,8 @@ html, body {
     const showAnyTouch = playing && (state.showTouch || state.imuActive);
     tc.classList.toggle('hidden', !showAnyTouch);
     if (dock) dock.classList.toggle('hidden', !(playing && state.imuActive));
+    const pad = document.getElementById('move-pad');
+    if (pad) pad.classList.toggle('hidden', !(playing && state.showMoveButtons));
     applyMotionPanel();
     syncSensorDebugVisibility();
   }
@@ -2270,12 +2362,23 @@ html, body {
      ========================================================= */
   const keys = {};
   let mouseDown = false;
+  let rightDown = false;
+  let moveHold = 0;
   const touchState = { fire: false };
+
+  function requestLookLock() {
+    if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
+      try { renderer.domElement.requestPointerLock(); } catch (err) {}
+    }
+  }
 
   window.addEventListener('keydown', e => {
     keys[e.code] = true;
     if (state.mode !== 'playing') return;
-    if (e.code === 'KeyE' || e.code === 'KeyF') tryInteract();
+    if (Input.isUseKey(e.code)) {
+      if (e.code === 'Space') e.preventDefault();
+      tryInteract();
+    }
     if (e.code === 'KeyM') {
       state.showMinimap = !state.showMinimap;
       document.getElementById('minimap-wrap').classList.toggle('hidden', !state.showMinimap);
@@ -2286,37 +2389,63 @@ html, body {
     if (e.code === 'Digit3') selectWeapon(2);
     if (e.code === 'Digit4') selectWeapon(3);
     if (e.code === 'Digit5') selectWeapon(4);
-    if (e.code === 'Space') { e.preventDefault(); fireWeapon(); }
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
   renderer.domElement.addEventListener('mousedown', e => {
     if (state.mode !== 'playing') return;
-    if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
-      try { renderer.domElement.requestPointerLock(); } catch (err) {}
-    }
+    requestLookLock();
     if (e.button === 0) { mouseDown = true; fireWeapon(); }
+    if (e.button === 2) rightDown = true;
   });
-  window.addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; });
+  renderer.domElement.addEventListener('contextmenu', e => { e.preventDefault(); });
+  window.addEventListener('mouseup', e => {
+    if (e.button === 0) mouseDown = false;
+    if (e.button === 2) rightDown = false;
+  });
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== renderer.domElement) {
+      mouseDown = false;
+      rightDown = false;
+    }
+  });
 
   window.addEventListener('mousemove', e => {
     if (state.mode !== 'playing') return;
     if (document.pointerLockElement === renderer.domElement) {
-      const s = 0.0022 * state.sens;
-      state.player.yaw -= e.movementX * s;
-      state.player.pitch = Math.max(-0.55, Math.min(0.55, state.player.pitch - e.movementY * s));
+      const looked = Input.applyMouseLook(state.player, e.movementX, e.movementY, state.sens, false);
+      state.player.yaw = looked.yaw;
+      state.player.pitch = looked.pitch;
     }
   });
 
   window.addEventListener('wheel', e => {
     if (state.mode !== 'playing') return;
-    const dir = e.deltaY > 0 ? 1 : -1;
-    let next = state.player.weapon;
-    for (let step = 0; step < WEAPONS.length; step++) {
-      next = (next + dir + WEAPONS.length) % WEAPONS.length;
-      if (state.player.owned[next]) { selectWeapon(next); break; }
-    }
+    const spun = Input.wheelWeapon({
+      weapon: state.player.weapon,
+      owned: state.player.owned,
+      wheelAt: state.wheelAt
+    }, e.deltaY, performance.now());
+    state.wheelAt = spun.wheelAt;
+    if (spun.changed) selectWeapon(spun.weapon);
   }, { passive: true });
+
+  function bindMoveHold(id, dir) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const down = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      moveHold = dir;
+    };
+    const up = () => { if (moveHold === dir) moveHold = 0; };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('pointerleave', up);
+  }
+  bindMoveHold('move-fwd', 1);
+  bindMoveHold('move-back', -1);
 
   // Phone action buttons. Also bind mouse so a desktop can press them.
   const fireBtn = document.getElementById('t-fire');
@@ -2349,21 +2478,34 @@ html, body {
     const turnSpeed = 2.35 * state.sens;
     if (keys['ArrowLeft'] || keys['KeyQ']) p.yaw += turnSpeed * dt;
     if (keys['ArrowRight']) p.yaw -= turnSpeed * dt;
-    // Movement: keyboard, or phone jolts when motion is on. Turning adds body yaw on top of keys.
-    let fIn = 0, sIn = 0;
+    // Movement: keyboard, right-click, optional move buttons, or phone jolts.
+    const axes = Input.movementAxes({
+      w: keys['KeyW'],
+      a: keys['KeyA'],
+      s: keys['KeyS'],
+      d: keys['KeyD'],
+      up: keys['ArrowUp'],
+      down: keys['ArrowDown'],
+      rightHeld: rightDown,
+      moveHold: moveHold
+    });
+    let fIn = axes.forward;
+    let sIn = axes.strafe;
     let imuRoll = 0;
-    if (keys['KeyW'] || keys['ArrowUp']) fIn += 1;
-    if (keys['KeyS'] || keys['ArrowDown']) fIn -= 1;
-    if (keys['KeyD']) sIn += 1;
-    if (keys['KeyA']) sIn -= 1;
 
     if (state.imuActive) {
       const motion = state.imu.step(dt);
-      p.yaw += motion.deltaYaw;
+      const viewed = Motion.applyViewMotion({
+        yaw: p.yaw,
+        pitch: p.pitch,
+        aimOffsetPitch: aimOffsetPitch
+      }, motion);
+      p.yaw = viewed.yaw;
       if (motion.ready) {
-        p.pitch = Math.max(-0.55, Math.min(0.55, motion.pitch + aimOffsetPitch));
-        imuRoll = motion.roll;
+        p.pitch = viewed.pitch;
+        imuRoll = viewed.roll;
       }
+      if (motion.drift === 'hold') beginRecalPause();
       fIn += motion.velF;
       const bar = document.getElementById('imu-bar');
       const pct = Math.min(50, Math.abs(motion.velF) / Math.max(0.2, state.maxSpeed) * 50);
@@ -2401,7 +2543,7 @@ html, body {
 
     // Weapon animation & firing
     if (p.fireCd > 0) p.fireCd = Math.max(0, p.fireCd - dt);
-    if ((mouseDown || keys['Space'] || touchState.fire) && p.fireCd <= 0) fireWeapon();
+    if (Input.isFireHeld({ mouseLeft: mouseDown, touchFire: touchState.fire }) && p.fireCd <= 0) fireWeapon();
     p.recoil = Math.max(0, p.recoil - dt * 5.2);
     p.swapAnim = Math.max(0, p.swapAnim - dt * 2.4);
     muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 32);
@@ -2410,7 +2552,7 @@ html, body {
     const swayY = Math.abs(Math.sin(p.bobPhase * 0.5)) * -0.018 * Math.min(1, mag);
     weaponRig.position.set(swayX, swayY - p.swapAnim * 0.45, p.recoil * 0.13);
     weaponRig.rotation.x = p.recoil * 0.16;
-    if (weaponMeshes.rotary.visible && (mouseDown || keys['Space'] || touchState.fire)) {
+    if (weaponMeshes.rotary.visible && Input.isFireHeld({ mouseLeft: mouseDown, touchFire: touchState.fire })) {
       weaponMeshes.rotary.userData.spinner.rotation.z += dt * 22;
     }
 
@@ -2431,8 +2573,8 @@ html, body {
       }
       if (d.state === 'closed' && Math.hypot(d.x - p.x, d.z - p.z) < 3.2) {
         promptText = d.lock
-          ? (p.keys[d.lock] ? `Press [E] / USE to Unlock ${d.lock.toUpperCase()} Door` : `Locked — Needs ${d.lock.toUpperCase()} Keycard`)
-          : 'Press [E] / USE to Open Blast Door';
+          ? (p.keys[d.lock] ? `Press [Space] / USE to Unlock ${d.lock.toUpperCase()} Door` : `Locked — Needs ${d.lock.toUpperCase()} Keycard`)
+          : 'Press [Space] / USE to Open Blast Door';
       }
     }
 
@@ -2443,7 +2585,7 @@ html, body {
       const warlordAlive = state.enemies.some(e => e.alive && e.def.id === 'warlord');
       state.exitPortal.core.material.color.setHex(warlordAlive ? 0xef4444 : 0x38bdf8);
       if (Math.hypot(state.exitPortal.x - p.x, state.exitPortal.z - p.z) < 3.0) {
-        promptText = warlordAlive ? 'Portal Sealed — Defeat The Warlord!' : 'Press [E] / USE to Activate Extraction Portal';
+        promptText = warlordAlive ? 'Portal Sealed — Defeat The Warlord!' : 'Press [Space] / USE to Activate Extraction Portal';
       }
     }
     const promptEl = document.getElementById('interact-prompt');
@@ -2715,6 +2857,14 @@ html, body {
      13. UI & HUD CONTROLLERS
      ========================================================= */
   let toastTimeout = null;
+  let calHintTimeout = null;
+  function showCalHint() {
+    const el = document.getElementById('cal-hint');
+    if (!el) return;
+    el.classList.remove('hidden');
+    clearTimeout(calHintTimeout);
+    calHintTimeout = setTimeout(() => el.classList.add('hidden'), 3200);
+  }
   function showToast(msg) {
     const t = document.getElementById('toast');
     t.textContent = msg;
@@ -2822,7 +2972,15 @@ html, body {
         showMotionDenied(window.isSecureContext === false ? 'insecure' : 'unavailable');
         return;
       }
-      if (!preserve) showToast('Push away and stop to go forward. Pull in and stop to go back. Turn your body to turn.');
+      if (!preserve) {
+        state.imu.beginAutoCal();
+        showCalHint();
+        setTimeout(() => {
+          if (state.mode === 'playing' && state.imuActive) {
+            showToast('Push away and stop to go forward. Pull in and stop to go back.');
+          }
+        }, 1600);
+      }
     } else {
       setImuActive(false);
       if (renderer.domElement.requestPointerLock && !state.showTouch) {
@@ -2846,10 +3004,30 @@ html, body {
     startMission(state.levelIdx, false, true);
   }
 
+  function beginRecalPause() {
+    if (state.mode !== 'playing') return;
+    state.mode = 'recal';
+    mouseDown = false;
+    rightDown = false;
+    moveHold = 0;
+    const el = document.getElementById('recal-prompt');
+    if (el) el.classList.remove('hidden');
+  }
+
+  function endRecalPause() {
+    if (state.mode !== 'recal') return;
+    state.mode = 'playing';
+    const el = document.getElementById('recal-prompt');
+    if (el) el.classList.add('hidden');
+    syncMobileControlLayout();
+  }
+
   function pauseGame() {
     if (state.mode !== 'playing') return;
     state.mode = 'paused';
     mouseDown = false;
+    rightDown = false;
+    moveHold = 0;
     touchState.fire = false;
     state.imu.stop();
     if (document.pointerLockElement && document.exitPointerLock) {
@@ -3150,6 +3328,7 @@ html, body {
     state.fov = parseInt(document.getElementById('opt-fov').value, 10) || 78;
     SFX.setEnabled(document.getElementById('opt-sfx').checked);
     state.showTouch = document.getElementById('opt-touch').checked;
+    state.showMoveButtons = document.getElementById('opt-move-buttons').checked;
 
     camera.fov = state.fov;
     camera.updateProjectionMatrix();
@@ -3163,8 +3342,19 @@ html, body {
     else document.getElementById('screen-title').classList.remove('hidden');
   });
 
+  let lastMotionTap = 0;
   document.getElementById('btn-motion-toggle').addEventListener('click', (e) => {
     e.stopPropagation();
+    const now = performance.now();
+    if (now - lastMotionTap < 320) {
+      lastMotionTap = 0;
+      state.motionPanelOpen = !state.motionPanelOpen;
+      applyMotionPanel();
+      state.imu.recenterHeading();
+      showToast('Heading recentered.');
+      return;
+    }
+    lastMotionTap = now;
     state.motionPanelOpen = !state.motionPanelOpen;
     applyMotionPanel();
     persistSettings();
@@ -3181,12 +3371,47 @@ html, body {
     SFX.vibrate(12);
     showToast('Aim re-centered for how you are holding the phone.');
   });
+  document.getElementById('btn-imu-recenter').addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.imu.recenterHeading();
+    showToast('Heading recentered.');
+  });
   document.getElementById('btn-imu-debug').addEventListener('click', () => {
     state.showSensorDebug = !state.showSensorDebug;
     const box = document.getElementById('opt-sensor-debug');
     if (box) box.checked = state.showSensorDebug;
     syncSensorDebugVisibility();
     persistSettings();
+  });
+  document.getElementById('btn-sensor-log').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const text = state.imu.getSensorLog();
+    const btn = document.getElementById('btn-sensor-log');
+    const mark = () => {
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = 'Copy sensor log'; }, 1400);
+    };
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand && document.execCommand('copy');
+        if (ta.parentNode) ta.parentNode.removeChild(ta);
+        if (ok !== false) mark();
+      } catch (err) {}
+    };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).then(mark, fallback);
+        return;
+      }
+    } catch (err) {}
+    fallback();
   });
 
   document.getElementById('btn-resume').addEventListener('click', resumeGame);
@@ -3225,7 +3450,8 @@ html, body {
       sens: state.sens,
       fov: state.fov,
       sfx: SFX.isEnabled(),
-      showTouch: !!state.showTouch
+      showTouch: !!state.showTouch,
+      showMoveButtons: !!state.showMoveButtons
     };
     try { localStorage.setItem(Motion.SETTINGS_KEY, JSON.stringify(payload)); } catch (e) {}
   }
@@ -3247,6 +3473,7 @@ html, body {
     document.getElementById('opt-sensor-debug').checked = !!state.showSensorDebug;
     document.getElementById('opt-sfx').checked = SFX.isEnabled();
     document.getElementById('opt-touch').checked = state.showTouch;
+    document.getElementById('opt-move-buttons').checked = !!state.showMoveButtons;
   }
 
   if (typeof savedSettings.sfx === 'boolean') SFX.setEnabled(savedSettings.sfx);
@@ -3301,6 +3528,9 @@ html, body {
 
     if (state.mode === 'playing') {
       updatePlaying(dt);
+    } else if (state.mode === 'recal') {
+      const motion = state.imu.step(dt);
+      if (!motion || motion.drift !== 'hold') endRecalPause();
     } else if (state.mode === 'title') {
       state.titleOrbit += dt * 0.25;
       const cx = (state.gridW * CELL) * 0.45;
