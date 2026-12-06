@@ -21,9 +21,12 @@
  * the spec) points UP at rest. A phone lying screen-up reads about +9.81 on Z.
  * iOS Safari reports the opposite sign; normalizeSpecificForce flips it.
  *
- * rotationRate in current browsers (spec getters, Chrome, Firefox, Safari):
+ * rotationRate on current Chrome, Firefox, and Safari builds:
  *   alpha = X, beta = Y, gamma = Z, degrees per second, right-hand rule
  *   (positive is clockwise when looking along the axis).
+ * Some phones still report radians, swap to the old spec order
+ * (alpha = Z, beta = X, gamma = Y), or negate every axis. The controller
+ * keeps the Chrome reading unless a real tilt proves another one.
  *
  * screen.orientation.angle is degrees clockwise that the viewport's "up"
  * is rotated from the phone's +Y. 0 portrait, 90 / 270 the two landscapes.
@@ -37,7 +40,7 @@
   'use strict';
 
   const GRAVITY = 9.80665;
-  const VERSION = '3.0';
+  const VERSION = '3.1';
   const SETTINGS_VERSION = 2;
   const SETTINGS_KEY = 'zoran-shooter-settings';
   /* What V2.7 stored, when it stored anything. Used only to recognize
@@ -104,6 +107,13 @@
 
   function dot(a, b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
+  }
+
+  function angleBetween(a, b) {
+    const am = hypot3(a);
+    const bm = hypot3(b);
+    if (am < 1e-8 || bm < 1e-8) return 0;
+    return Math.acos(clamp(dot(a, b) / (am * bm), -1, 1));
   }
 
   function cross(a, b) {
@@ -207,6 +217,31 @@
     return { x: x * d2r, y: y * d2r, z: z * d2r };
   }
 
+  /* order 'spec' is the old written spec: alpha about Z, beta about X, gamma about Y. */
+  const RATE_CONVENTIONS = [
+    { id: 'chrome-deg+', order: 'chrome', unit: 'deg', sign: 1 },
+    { id: 'chrome-deg-', order: 'chrome', unit: 'deg', sign: -1 },
+    { id: 'spec-deg+', order: 'spec', unit: 'deg', sign: 1 },
+    { id: 'spec-deg-', order: 'spec', unit: 'deg', sign: -1 },
+    { id: 'chrome-rad+', order: 'chrome', unit: 'rad', sign: 1 },
+    { id: 'chrome-rad-', order: 'chrome', unit: 'rad', sign: -1 },
+    { id: 'spec-rad+', order: 'spec', unit: 'rad', sign: 1 },
+    { id: 'spec-rad-', order: 'spec', unit: 'rad', sign: -1 }
+  ];
+
+  function omegaFromRate(rotationRate, conv) {
+    if (!rotationRate || !conv) return null;
+    const alpha = rotationRate.alpha;
+    const beta = rotationRate.beta;
+    const gamma = rotationRate.gamma;
+    if (!finite(alpha) || !finite(beta) || !finite(gamma)) return null;
+    const x = conv.order === 'spec' ? beta : alpha;
+    const y = conv.order === 'spec' ? gamma : beta;
+    const z = conv.order === 'spec' ? alpha : gamma;
+    const s = (conv.unit === 'rad' ? 1 : Math.PI / 180) * conv.sign;
+    return { x: x * s, y: y * s, z: z * s };
+  }
+
   /**
    * Spec-frame specific force, m/s², pointing up at rest.
    * platform 'ios' negates all three axes. units 'g' scales by standard gravity.
@@ -272,6 +307,13 @@
       if (measuredMag > 1) {
         const magErr = Math.abs(measuredMag - GRAVITY) / GRAVITY;
         trust = Math.exp(-magErr * magErr * 12);
+        /* A jolt shoves the accelerometer without a matching gyro rate.
+           Ignoring that disagreement keeps the tilt from leaking into yaw. */
+        /* Trust the accelerometer only when it agrees with the gyro.
+           A jolt disagrees without a matching rotation, so it cannot
+           tilt "up" and turn a screen twist into yaw. */
+        const ang = angleBetween(predicted, specific);
+        if (ang > 0.12) trust *= Math.exp(-ang * ang * 28);
       }
     }
     const alpha = (1 - Math.exp(-(dt > 0 ? dt : 0) / Math.max(0.05, tau))) * trust;
@@ -406,6 +448,11 @@
       aimDeg: 0,
       neutralDeg: 0,
       biasDeg: 0,
+      biasX: 0,
+      biasY: 0,
+      biasZ: 0,
+      drift: 'ok',
+      convention: 'chrome-deg+',
       up: { x: 0, y: GRAVITY, z: 0 },
       screenAngle: 0,
       platform: platform || 'android',
@@ -439,7 +486,8 @@
       speedPerMps: DEFAULT_TUNING.speedPerMps,
       invertPitch: false,
       pitchSign: DEFAULT_TUNING.pitchSign,
-      motionPanelOpen: false
+      motionPanelOpen: false,
+      showMoveButtons: false
     };
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return fresh;
 
@@ -454,7 +502,8 @@
       speedPerMps: fresh.speedPerMps,
       invertPitch: false,
       pitchSign: fresh.pitchSign,
-      motionPanelOpen: false
+      motionPanelOpen: false,
+      showMoveButtons: false
     };
     const passthrough = ['quality', 'showSensorDebug', 'sfx', 'showTouch'];
     const numbers = ['joltSensitivity', 'maxSpeed', 'glideTime', 'turnGain', 'aimGain', 'speedPerMps', 'sens', 'fov'];
@@ -469,6 +518,7 @@
       if (saved[key] !== undefined) out[key] = saved[key];
     }
     if (typeof saved.motionPanelOpen === 'boolean') out.motionPanelOpen = saved.motionPanelOpen;
+    if (typeof saved.showMoveButtons === 'boolean') out.showMoveButtons = saved.showMoveButtons;
     /* mobileMode ('stick' or 'imu') is ignored. Phone play is motion only. */
 
     if (version >= SETTINGS_VERSION) {
@@ -497,6 +547,31 @@
     return out;
   }
 
+  /**
+   * Fold one motion step into the view, the same way the playing loop does.
+   * Yaw is a running sum of deltas. Pitch comes from the controller once it
+   * is ready, plus an optional aim offset, and is clamped.
+   */
+  function applyViewMotion(view, motion) {
+    const src = view || {};
+    const m = motion || {};
+    const limit = finite(src.pitchLimit) ? src.pitchLimit : 0.55;
+    let pitch = src.pitch || 0;
+    let roll = src.roll || 0;
+    if (m.ready) {
+      pitch = clamp((m.pitch || 0) + (src.aimOffsetPitch || 0), -limit, limit);
+      roll = m.roll || 0;
+    }
+    return {
+      yaw: (src.yaw || 0) + (m.deltaYaw || 0),
+      pitch: pitch,
+      roll: roll,
+      aimOffsetPitch: src.aimOffsetPitch || 0,
+      pitchLimit: limit,
+      velF: m.velF || 0
+    };
+  }
+
   function createPhoneMotion(options) {
     const opts = options || {};
     let tuning = {
@@ -516,12 +591,34 @@
     const getScreenAngle = opts.getScreenAngle || readScreenAngle;
     const onJolt = typeof opts.onJolt === 'function' ? opts.onJolt : function () {};
 
+    const BIAS_FAST_RAW = 0.05;
+    const BIAS_FLAT_MAX = 0.35;
+    const FLAT_HOLD = 1.7;
+    const FLAT_TOL = 0.03;
+    const BIAS_RANGE = 0.22;
     let units = 'mps2';
     let unitsLocked = false;
     let up = null;
     let bias = { x: 0, y: 0, z: 0 };
     let stillFor = 0;
     let lastMs = null;
+    let filteredOmega = { x: 0, y: 0, z: 0 };
+    let specificFiltered = null;
+    let linGate = 0;
+    let flatAnchor = null;
+    let flatFor = 0;
+    let convention = RATE_CONVENTIONS[0];
+    let conventionLocked = false;
+    let conventionScores = RATE_CONVENTIONS.map(function (c) {
+      return { id: c.id, order: c.order, unit: c.unit, sign: c.sign, errSum: 0, w: 0 };
+    });
+    let prevMeasured = null;
+    let driftState = 'ok';
+    let calLeft = 0;
+    let phantomFor = 0;
+    let recalAttempts = 0;
+    let holdStillFor = 0;
+    let sensorLog = [];
     let filteredAN = 0;
     let jolt = createJoltState();
     let vel = 0;
@@ -580,6 +677,128 @@
       }
     }
 
+    function blendVec(prev, next, dt, tau) {
+      if (!next) return prev;
+      if (!prev || !(dt > 0) || !(tau > 0)) return { x: next.x, y: next.y, z: next.z };
+      const a = 1 - Math.exp(-dt / tau);
+      return {
+        x: prev.x + (next.x - prev.x) * a,
+        y: prev.y + (next.y - prev.y) * a,
+        z: prev.z + (next.z - prev.z) * a
+      };
+    }
+
+    function learnBias(target, dt, tau) {
+      if (!target || !(dt > 0) || !(tau > 0)) return;
+      const a = 1 - Math.exp(-dt / tau);
+      bias = {
+        x: bias.x + (target.x - bias.x) * a,
+        y: bias.y + (target.y - bias.y) * a,
+        z: bias.z + (target.z - bias.z) * a
+      };
+    }
+
+    function considerConvention() {
+      if (conventionLocked) return;
+      let best = null;
+      let second = null;
+      for (let i = 0; i < conventionScores.length; i++) {
+        const c = conventionScores[i];
+        if (c.w < 0.16) continue;
+        const mean = c.errSum / c.w;
+        const row = { c: c, mean: mean };
+        if (!best || mean < best.mean) {
+          second = best;
+          best = row;
+        } else if (!second || mean < second.mean) {
+          second = row;
+        }
+      }
+      if (!best || best.mean > 0.09) return;
+      if (second && best.mean > second.mean * 0.55) return;
+      convention = best.c;
+      conventionLocked = true;
+    }
+
+    function scoreConvention(rate, measured, dt) {
+      if (!prevMeasured || !(dt > 0) || !measured) {
+        prevMeasured = measured || prevMeasured;
+        return;
+      }
+      const moved = angleBetween(prevMeasured, measured);
+      if (moved > 0.0015) {
+        for (let i = 0; i < conventionScores.length; i++) {
+          const c = conventionScores[i];
+          const w = omegaFromRate(rate, c) || { x: 0, y: 0, z: 0 };
+          const predicted = rotateWorldVector(prevMeasured, w, dt);
+          const err = angleBetween(predicted, measured);
+          c.errSum += err * moved;
+          c.w += moved;
+        }
+        considerConvention();
+      }
+      prevMeasured = measured;
+    }
+
+    function pushLog(nowMs, ag, rate) {
+      const t = Math.round(nowMs) / 1000;
+      const num = function (v) {
+        return finite(v) ? Math.round(v * 100) / 100 : 0;
+      };
+      const accel = ag || {};
+      const gyro = rate || {};
+      sensorLog.push([
+        Math.round(t * 1000) / 1000,
+        num(accel.x), num(accel.y), num(accel.z),
+        num(gyro.alpha), num(gyro.beta), num(gyro.gamma)
+      ]);
+      const cutoff = t - 10;
+      while (sensorLog.length && sensorLog[0][0] < cutoff) sensorLog.shift();
+    }
+
+    function triggerRecal() {
+      if (driftState === 'hold' || driftState === 'calibrating') return;
+      if (recalAttempts >= 1) {
+        driftState = 'hold';
+        pendingYaw = 0;
+        holdStillFor = 0;
+        return;
+      }
+      recalAttempts += 1;
+      bias = { x: 0, y: 0, z: 0 };
+      pendingYaw = 0;
+      calLeft = 1;
+      driftState = 'calibrating';
+      phantomFor = 0;
+    }
+
+    function clearBiasTrack() {
+      bias = { x: 0, y: 0, z: 0 };
+      pendingYaw = 0;
+      yawBody = 0;
+      yawGame = 0;
+      filteredOmega = { x: 0, y: 0, z: 0 };
+      flatAnchor = { x: 0, y: 0, z: 0 };
+      flatFor = 0;
+      phantomFor = 0;
+      holdStillFor = 0;
+      stillFor = 0;
+    }
+
+    function beginAutoCal() {
+      clearBiasTrack();
+      calLeft = 1;
+      driftState = 'calibrating';
+      recalAttempts = 0;
+    }
+
+    function recenterHeading() {
+      clearBiasTrack();
+      calLeft = 0.45;
+      driftState = 'calibrating';
+      recalAttempts = 0;
+    }
+
     function feedSample(sample, nowMs) {
       if (!sample || !finite(nowMs)) return;
       let dt = 0;
@@ -598,7 +817,13 @@
         noteUnits(Math.hypot(sign * ag.x, sign * ag.y, sign * ag.z));
       }
       const specific = normalizeSpecificForce(ag, platform, units);
-      const omegaRaw = rotationRateToOmega(sample.rotationRate);
+      pushLog(nowMs, ag, sample.rotationRate);
+
+      if (specific) {
+        const mag = hypot3(specific);
+        if (mag > GRAVITY * 0.75 && mag < GRAVITY * 1.25) scoreConvention(sample.rotationRate, normalize(specific), dt);
+      }
+      const omegaRaw = omegaFromRate(sample.rotationRate, convention);
 
       if (!up) {
         if (!specific) return;
@@ -608,19 +833,53 @@
         ready = true;
       }
 
+      if (omegaRaw) filteredOmega = blendVec(filteredOmega, omegaRaw, dt, 0.55);
+      if (specific) specificFiltered = blendVec(specificFiltered, specific, dt, 0.2);
       const linearPreview = specific ? sub(specific, up) : { x: 0, y: 0, z: 0 };
-      const omegaMag = omegaRaw ? hypot3(omegaRaw) : 0;
-      if (omegaMag > STILL_OMEGA || hypot3(linearPreview) > STILL_ACCEL) stillFor = 0;
-      else stillFor += dt;
+      const linNow = hypot3(linearPreview);
+      const linSmooth = specificFiltered ? hypot3(sub(specificFiltered, up)) : linNow;
+      linGate = lowPass(linGate, linNow, dt, 0.05);
+      const rawMag = omegaRaw ? hypot3(omegaRaw) : 0;
+      const magF = hypot3(filteredOmega);
 
-      if (omegaRaw && stillFor >= STILL_HOLD && dt > 0) {
-        const a = 1 - Math.exp(-dt / BIAS_TAU);
-        bias = {
-          x: bias.x + (omegaRaw.x - bias.x) * a,
-          y: bias.y + (omegaRaw.y - bias.y) * a,
-          z: bias.z + (omegaRaw.z - bias.z) * a
-        };
-      }
+      if (!flatAnchor) flatAnchor = { x: filteredOmega.x, y: filteredOmega.y, z: filteredOmega.z };
+      if (hypot3(sub(filteredOmega, flatAnchor)) > FLAT_TOL) {
+        flatAnchor = { x: filteredOmega.x, y: filteredOmega.y, z: filteredOmega.z };
+        flatFor = 0;
+      } else if (linSmooth < 1.1) flatFor += dt;
+      else flatFor = 0;
+
+      const accelQuiet = linSmooth < 0.85;
+      if (rawMag < BIAS_FAST_RAW && magF < BIAS_FAST_RAW && accelQuiet) stillFor += dt;
+      else stillFor = 0;
+
+      let learnTau = 0;
+      let suppressYaw = false;
+      if (calLeft > 0) {
+        calLeft -= dt;
+        const userTurn = magF > 0.25 && flatFor < 0.4;
+        if (userTurn) calLeft = 0;
+        else if (linSmooth < 1.3) learnTau = 0.28;
+        suppressYaw = calLeft > 0;
+        if (calLeft <= 0 && driftState === 'calibrating') driftState = 'ok';
+      } else if (driftState === 'hold') {
+        suppressYaw = true;
+        if (rawMag < 0.12 && linSmooth < 0.9) holdStillFor += dt;
+        else holdStillFor = 0;
+        if (holdStillFor > 0.12 && linSmooth < 1.2) learnTau = 0.3;
+        if (holdStillFor >= 1) {
+          driftState = 'ok';
+          holdStillFor = 0;
+          recalAttempts = 0;
+          phantomFor = 0;
+          suppressYaw = false;
+        }
+      } else if (stillFor >= STILL_HOLD) learnTau = BIAS_TAU;
+      else if (flatFor >= FLAT_HOLD && magF < BIAS_FLAT_MAX && linSmooth < 1.1) learnTau = 0.75;
+
+      if (learnTau) learnBias(filteredOmega, dt, learnTau);
+
+      if (driftState === 'ok' && hypot3(bias) > BIAS_RANGE) triggerRecal();
 
       const omega = omegaRaw ? sub(omegaRaw, bias) : { x: 0, y: 0, z: 0 };
       if (specific) up = stepGravity(up, specific, omega, dt, { tau: GRAVITY_TAU });
@@ -640,16 +899,23 @@
 
       yawBody = omegaRaw ? verticalYawRate(omega, up) : 0;
       if (Math.abs(yawBody) < YAW_DEADZONE) yawBody = 0;
+      if (linGate > 3.2) yawBody = 0;
+      if (suppressYaw) yawBody = 0;
       yawGame = yawBody * tuning.turnGain;
       if (dt > 0) pendingYaw += yawGame * dt;
+
+      if (driftState === 'ok' && Math.abs(yawBody) > 0.035 && rawMag < 0.03 && accelQuiet) phantomFor += dt;
+      else phantomFor = Math.max(0, phantomFor - dt * 0.5);
+      if (driftState === 'ok' && phantomFor > 0.6) triggerRecal();
 
       const mathRoll = screenRollFromUp(up, screenAngle);
       if (mathRoll != null) targetRoll = mathRoll;
       const absPitch = screenPitchFromUp(up);
-      if (neutralPitch == null && stillFor >= 0.18) captureNeutral();
+      if (neutralPitch == null && stillFor >= 0.18 && driftState !== 'hold') captureNeutral();
       if (neutralPitch == null) targetPitch = 0;
       else targetPitch = clamp((absPitch - neutralPitch) * tuning.aimGain * tuning.pitchSign, -tuning.aimLimit, tuning.aimLimit);
 
+      const toDeg = 180 / Math.PI;
       debug = {
         aN: filteredAN,
         joltPhase: jolt.phase,
@@ -657,13 +923,18 @@
         lastImpulse: lastImpulse,
         lastJolt: lastJoltName,
         speed: vel,
-        yawBodyDeg: yawBody * 180 / Math.PI,
-        yawGameDeg: yawGame * 180 / Math.PI,
-        rollDeg: (mathRoll == null ? targetRoll : mathRoll) * 180 / Math.PI,
-        pitchDeg: absPitch * 180 / Math.PI,
-        aimDeg: pitch * 180 / Math.PI,
-        neutralDeg: neutralPitch == null ? 0 : neutralPitch * 180 / Math.PI,
-        biasDeg: hypot3(bias) * 180 / Math.PI,
+        yawBodyDeg: yawBody * toDeg,
+        yawGameDeg: yawGame * toDeg,
+        rollDeg: (mathRoll == null ? targetRoll : mathRoll) * toDeg,
+        pitchDeg: absPitch * toDeg,
+        aimDeg: pitch * toDeg,
+        neutralDeg: neutralPitch == null ? 0 : neutralPitch * toDeg,
+        biasDeg: hypot3(bias) * toDeg,
+        biasX: bias.x * toDeg,
+        biasY: bias.y * toDeg,
+        biasZ: bias.z * toDeg,
+        drift: driftState,
+        convention: convention.id,
         up: { x: up.x, y: up.y, z: up.z },
         screenAngle: screenAngle,
         platform: platform,
@@ -691,6 +962,7 @@
         roll: CAMERA_ROLL_SIGN * roll,
         pitch: pitch,
         ready: ready,
+        drift: driftState,
         debug: debug
       };
     }
@@ -716,6 +988,23 @@
       stillFor = 0;
       lastMs = null;
       pendingYaw = 0;
+      filteredOmega = { x: 0, y: 0, z: 0 };
+      specificFiltered = null;
+      linGate = 0;
+      flatAnchor = null;
+      flatFor = 0;
+      convention = RATE_CONVENTIONS[0];
+      conventionLocked = false;
+      conventionScores = RATE_CONVENTIONS.map(function (c) {
+        return { id: c.id, order: c.order, unit: c.unit, sign: c.sign, errSum: 0, w: 0 };
+      });
+      prevMeasured = null;
+      driftState = 'ok';
+      calLeft = 0;
+      phantomFor = 0;
+      recalAttempts = 0;
+      holdStillFor = 0;
+      sensorLog = [];
       neutralPitch = null;
       targetRoll = 0;
       roll = 0;
@@ -739,6 +1028,22 @@
       stop: stop,
       reset: reset,
       calibrate: calibrate,
+      beginAutoCal: beginAutoCal,
+      recenterHeading: recenterHeading,
+      getSensorLog: function () {
+        return JSON.stringify({
+          v: VERSION,
+          n: sensorLog.length,
+          convention: convention.id,
+          bias: [
+            Math.round(bias.x * 10000) / 10000,
+            Math.round(bias.y * 10000) / 10000,
+            Math.round(bias.z * 10000) / 10000
+          ],
+          drift: driftState,
+          s: sensorLog
+        });
+      },
       setTuning: applyTuning,
       getDebug: function () { return debug; },
       getTuning: function () {
@@ -785,6 +1090,7 @@
     joltParamsForSensitivity: joltParamsForSensitivity,
     stepJolt: stepJolt,
     integrateInertia: integrateInertia,
+    applyViewMotion: applyViewMotion,
     createPhoneMotion: createPhoneMotion
   };
 });
